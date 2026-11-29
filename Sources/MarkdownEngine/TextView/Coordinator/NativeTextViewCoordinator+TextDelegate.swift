@@ -860,7 +860,7 @@ extension NativeTextViewCoordinator {
         parseGeneration &+= 1
         // Refresh the descriptor for EVERY proposed edit — including programmatic
         // ones. A smart-input interceptor that suppresses a keystroke and performs
-        // a different edit (auto-pair, "->"→"→", Tab indent, list-exit, $$-wrap)
+        // a different edit (auto-pair, "->"→"→", "<-"→"←", Tab indent, list-exit, $$-wrap)
         // would otherwise leave the suppressed edit's descriptor behind, and the
         // wiki splice in textDidChange would corrupt the storage form from it.
         pendingEditedRange = NSRange(location: affectedCharRange.location, length: replacementString?.utf16.count ?? 0)

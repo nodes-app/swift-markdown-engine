@@ -95,6 +95,13 @@ struct MarkdownLists {
 
     // MARK: - Input Handling
 
+    /// Typed arrows, keyed by the character just typed: right after
+    /// `previous`, the two become `arrow` — "->" → "→", "<-" → "←".
+    private static let typedArrows: [String: (previous: String, arrow: String)] = [
+        ">": ("-", "→"),
+        "-": ("<", "←"),
+    ]
+
     /// `isInsideCodeBlock` is the caller's pre-parsed answer for
     /// `affectedCharRange.location` (the coordinator derives it from the
     /// keystroke's existing parse). `nil` — direct callers without a parse —
@@ -105,7 +112,7 @@ struct MarkdownLists {
         // Fast path: plain characters never trigger list/pair/arrow handling.
         if replacementString.count == 1,
            let ch = replacementString.first,
-           ch != ">" && ch != "[" && ch != "(" && ch != "{" &&
+           ch != ">" && ch != "-" && ch != "[" && ch != "(" && ch != "{" &&
            ch != "\t" && ch != " " && ch != "\n" {
             return true
         }
@@ -127,14 +134,14 @@ struct MarkdownLists {
                 : false
         )
 
-        if replacementString == ">" && affectedCharRange.length == 0 && !isInCodeBlock {
+        if let typed = typedArrows[replacementString], affectedCharRange.length == 0, !isInCodeBlock {
             let insertionLocation = affectedCharRange.location
             guard insertionLocation > 0 else { return true }
             let nsText = textView.string as NSString
             let previousCharRange = NSRange(location: insertionLocation - 1, length: 1)
             let previousChar = nsText.substring(with: previousCharRange)
-            if previousChar == "-" {
-                MarkdownLists.performEdit(textView, replace: previousCharRange, with: "→")
+            if previousChar == typed.previous {
+                MarkdownLists.performEdit(textView, replace: previousCharRange, with: typed.arrow)
                 textView.setSelectedRange(NSRange(location: insertionLocation, length: 0))
                 return false
             }
