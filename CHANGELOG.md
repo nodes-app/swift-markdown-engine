@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- `ImageEmbedStyle.resizeHandle` (`ImageResizeHandleStyle`) puts a grip on the open image's bottom-right corner and a line round the image. Dragging it writes the width into the text as `![[Name|300]]`, live, in steps of `step` points and as one undo step ("Resize Image"). At the column's edge the width comes out again (an image narrower than the column gets the column's width instead), and a double-click takes it out. Off by default.
+
+### Changed
+- An image embed's size shows in its display form: `![[Name|<id>|300]]` displays as `![[Name|300]]`, only the id hidden, as a link's is. The size used to be hidden with the id, so the width an image was drawn at could neither be seen nor edited in the text. Storage still writes the id right after the name.
+
 ### Fixed
+- A size typed into an image embed stays when the caret leaves it. The name sync took `Photo|300` for a drifted name and wrote `Photo` back; it now corrects only the name, up to the first `|`. An embed stored as `![[Name|300|<id>]]` (where a typed size used to land) finds its target again and is written back as `![[Name|<id>|300]]`.
+- The `![[` picker opens only while the caret is in the name, not while a size is typed after it.
 - Over a fenced code block the pointer is the system I-beam again. With `cursorFollowsSpanInk` on, any run with a background and an ink of its own got the recolored I-beam, and every syntax-colored code token has both (the highlighter's background, the token's color), so the I-beam was redrawn in token colors and looked see-through. Only an extension's own content gets it now, recognised by the exact ink and block its `contentAttributes` paint. That also brings it to a block painted with `.markdownBlockBackground` (an inverted `==highlight==`), which the old test did not see, so the system I-beam disappeared into the block there.
 - A click just beside a closed link's words puts the caret outside the link, as a click on its outer edge does: after `)` or `]]` on the right, before `[` or `[[` on the left. The link's syntax stays in the text, drawn near zero width beside its words, and a click there used to park the caret somewhere inside it (in the URL, say) with no link click reported, so the link opened with the caret in its URL. A link that is already open keeps the caret where the click put it.
 - An editor taken off screen is freed, with its text and its layout (#227). NotificationCenter kept every editor ever shown alive: the two observers that follow the viewport's size and scroll were never removed, and they held the scroll view, the text view and the coordinator. Finder's Quick Look preview builds an editor for every Markdown file it shows, in a process it keeps running, so the memory piled up file after file (7.5 GB reported). A parked editor (`parkingKey`) keeps its observers until it is let go.

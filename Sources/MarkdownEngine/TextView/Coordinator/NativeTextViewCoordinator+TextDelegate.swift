@@ -642,12 +642,12 @@ extension NativeTextViewCoordinator {
             guard case .imageEmbed = inlineContext else { return false }
             return true
         }()
-        // Preview must only trigger inside the `![[…]]` content area
+        // Preview must only trigger inside the `![[…]]` NAME: past its first `|` the
+        // reader is typing a size, and a list of images over the one being sized is noise.
         let isInsideImageEmbedContent: Bool = {
             guard case .imageEmbed(let token) = inlineContext else { return false }
-            let start = token.range.location + 3
-            let end = NSMaxRange(token.range) - 2
-            return selLocation >= start && selLocation <= end
+            return Self.imageEmbedNameRange(of: token, in: nsText)
+                .map { selLocation >= $0.location && selLocation <= NSMaxRange($0) } ?? false
         }()
 
         let isTyping = currentEventType == .keyDown
@@ -656,17 +656,14 @@ extension NativeTextViewCoordinator {
         if let inlineContext {
             let openingMarkerLength = inlineContext.selectionKind == .imageEmbed ? 3 : 2
             let displayRange = selectionDisplayRange(for: inlineContext.token, openingMarkerLength: openingMarkerLength)
-            // Image embeds: rebuild the placeholder as the STORAGE form (`![[Name|uuid|width]]`) so
-            // NodeLinkPreview's ImageEmbedReference.parse can recover the width on re-pick. The width
-            // no longer lives in the editor text — it sits in the `.wikiLinkID` side-channel.
+            // Image embeds: hand the picker the STORAGE form (`![[Name|uuid|width]]`), id
+            // included, so a re-pick keeps the size.
             let placeholder: String
             if case .imageEmbed(let token) = inlineContext {
-                let embedName = nsText.substring(with: token.contentRange)
-                if let suffix = wikiLinkID(for: token.range), !suffix.isEmpty {
-                    placeholder = "![[\(embedName)|\(suffix)]]"
-                } else {
-                    placeholder = "![[\(embedName)]]"
-                }
+                placeholder = WikiLinkService.imageStorageFragment(
+                    content: nsText.substring(with: token.contentRange),
+                    id: wikiLinkID(for: token.range)
+                )
             } else {
                 placeholder = nsText.substring(with: displayRange)
             }

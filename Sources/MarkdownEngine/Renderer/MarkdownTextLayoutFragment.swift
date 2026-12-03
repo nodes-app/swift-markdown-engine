@@ -18,6 +18,8 @@ extension NSAttributedString.Key {
     static let latexBounds = NSAttributedString.Key("LatexImageBounds")
     static let latexIsBlock = NSAttributedString.Key("LatexIsBlock")
     static let latexBlockOffsetY = NSAttributedString.Key("LatexBlockOffsetY")
+    /// ImageResizeHandleStyle — on an open image embed whose corner can be dragged.
+    static let imageResizeHandle = NSAttributedString.Key("ImageResizeHandle")
     static let thematicBreak = NSAttributedString.Key("ThematicBreak")
     /// String — the mark to draw CENTERED in place of the full-width rule on a
     /// line that already carries `.thematicBreak`. Absent means the rule. The
@@ -575,10 +577,68 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
             let imageBounds = boundsVal?.rectValue ?? .zero
             let blockOffsetY = ts.attribute(.latexBlockOffsetY, at: attrRange.location, effectiveRange: nil) as? CGFloat
             if let rect = blockImageDrawRect(attrRange: attrRange, imageBounds: imageBounds, blockOffsetY: blockOffsetY, point: point) {
-                rects.append(rect)
+                if let handle = ts.attribute(.imageResizeHandle, at: attrRange.location, effectiveRange: nil) as? ImageResizeHandleStyle {
+                    let reach = handle.diameter / 2 + handle.lineWidth
+                    rects.append(rect.insetBy(dx: -reach, dy: -reach))
+                } else {
+                    rects.append(rect)
+                }
             }
         }
         return rects
+    }
+
+    /// An open image embed whose corner can be dragged: its embed range, and where
+    /// the image draws relative to `point`.
+    struct ResizableImage {
+        let range: NSRange
+        let rect: CGRect
+        let grip: CGPoint
+        let style: ImageResizeHandleStyle
+    }
+
+    func resizableImages(at point: CGPoint = .zero) -> [ResizableImage] {
+        guard let ts = textStorage, let range = fragmentNSRange, range.length > 0 else { return [] }
+        var images: [ResizableImage] = []
+        ts.enumerateAttribute(.imageResizeHandle, in: range, options: []) { value, attrRange, _ in
+            guard let style = value as? ImageResizeHandleStyle,
+                  let bounds = (ts.attribute(.latexBounds, at: attrRange.location, effectiveRange: nil) as? NSValue)?.rectValue
+            else { return }
+            let offset = ts.attribute(.latexBlockOffsetY, at: attrRange.location, effectiveRange: nil) as? CGFloat
+            if let rect = blockImageDrawRect(attrRange: attrRange, imageBounds: bounds, blockOffsetY: offset, point: point) {
+                images.append(ResizableImage(range: attrRange, rect: rect,
+                                             grip: resizeGripCenter(for: rect, style: style, point: point), style: style))
+            }
+        }
+        return images
+    }
+
+    /// The grip's centre: the image's bottom-right corner, pulled in where that
+    /// corner meets the column's edge. The text view clips at the column (no line
+    /// fragment padding), so half the grip of a full-width image went missing.
+    private func resizeGripCenter(for rect: CGRect, style: ImageResizeHandleStyle, point: CGPoint) -> CGPoint {
+        var x = rect.maxX
+        if let width = textLayoutManager?.textContainer?.size.width, width > 0 {
+            let columnRight = point.x - layoutFragmentFrame.origin.x + width
+            x = min(x, columnRight - style.diameter / 2 - style.lineWidth / 2)
+        }
+        return CGPoint(x: x, y: rect.maxY)
+    }
+
+    private func drawResizeHandle(_ style: ImageResizeHandleStyle, around rect: CGRect, point: CGPoint) {
+        let dragging = (textLayoutManager?.textContainer?.textView as? NativeTextView)?.isResizingImage == true
+        style.color.setStroke()
+        // Inside the image's edge: outside it, the left side fell off the column.
+        let line = NSBezierPath(rect: rect.insetBy(dx: style.lineWidth / 2, dy: style.lineWidth / 2))
+        line.lineWidth = style.lineWidth
+        line.stroke()
+        let d = style.diameter
+        let center = resizeGripCenter(for: rect, style: style, point: point)
+        let grip = NSBezierPath(ovalIn: CGRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d))
+        (dragging ? style.color : style.fill).setFill()
+        grip.fill()
+        grip.lineWidth = style.lineWidth
+        grip.stroke()
     }
 
     // MARK: - LaTeX Images
@@ -617,6 +677,9 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
                                   width: imageBounds.width, height: imageBounds.height)
             }
             image.draw(in: drawRect)
+            if isBlock, let handle = ts.attribute(.imageResizeHandle, at: attrRange.location, effectiveRange: nil) as? ImageResizeHandleStyle {
+                drawResizeHandle(handle, around: drawRect, point: point)
+            }
         }
     }
 

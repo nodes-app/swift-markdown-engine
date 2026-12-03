@@ -29,6 +29,9 @@ final class NativeTextView: NSTextView {
     /// Coalesces table restyles to the latest width once per run-loop turn.
     var pendingTableWidthChangeUpdate = false
     var suppressAutoRevealOnce: Bool = false
+    /// An image's resize handle is being dragged: no caret reveal (the source line
+    /// may be far above a tall image's corner), and the grip draws filled.
+    var isResizingImage = false
     // Set by clickedOnLink during a mouseDown: did the delegate fire (so
     // mouseDown can re-dispatch a click AppKit dropped), and did it navigate
     // (so the pre-click caret is restored — a link click isn't caret placement).

@@ -7,8 +7,11 @@
 //  Generic wiki-link transformer used by the editor engine.
 //
 //  Wiki-links live in two forms:
-//    Storage form    [[Name|<opaque-id>]]
-//    Display form    [[Name]]
+//    Storage form    [[Name|<opaque-id>]]      ![[Name|<opaque-id>|300]]
+//    Display form    [[Name]]                  ![[Name|300]]
+//
+//  An image embed's size is the reader's to see and edit, so only its id
+//  is hidden; everything else after the name stays in the display text.
 //
 //  This service converts between the two and maintains a metadata map
 //  that lets callers look up the storage range and identifier for any
@@ -94,6 +97,11 @@ public enum WikiLinkService {
                     linkID = nsStorage.substring(with: idRange)
                 }
             }
+            // An image hides its id only: the size stays in the text.
+            var shown = ""
+            if isImage, let suffix = linkID {
+                (linkID, shown) = splitImageSuffix(suffix)
+            }
 
             // Auto-sync the DISPLAY label to the target's current name (looked up by the
             // uuid carried in the suffix). The suffix in metadata.id stays untouched.
@@ -106,7 +114,7 @@ public enum WikiLinkService {
                 }
             }
 
-            let displayFragment = isImage ? "![[\(displayName)]]" : "[[\(displayName)]]"
+            let displayFragment = isImage ? "![[\(displayName)\(shown)]]" : "[[\(displayName)]]"
             let displayRange = NSRange(location: displayLength, length: displayFragment.utf16.count)
             result.append(displayFragment)
             displayLength += displayFragment.utf16.count
@@ -165,12 +173,13 @@ public enum WikiLinkService {
                 linkID = existingMetadata[RangeKey(matchRange)]?.id
             }
 
-            let marker = isImage ? "![[" : "[["
             let storageFragment: String
-            if let linkID, !linkID.isEmpty {
-                storageFragment = "\(marker)\(name)|\(linkID)]]"
+            if isImage {
+                storageFragment = imageStorageFragment(content: name, id: linkID)
+            } else if let linkID, !linkID.isEmpty {
+                storageFragment = "[[\(name)|\(linkID)]]"
             } else {
-                storageFragment = "\(marker)\(name)]]"
+                storageFragment = "[[\(name)]]"
             }
             let fragmentLength = storageFragment.utf16.count
             let storageRange = NSRange(location: storageLength, length: fragmentLength)
@@ -308,6 +317,54 @@ public enum WikiLinkService {
             return name
         }
         return nil
+    }
+
+    // MARK: - Image embeds: the size shows, the id hides
+
+    /// A `|`-segment of an image embed that is its size in points (`300`, `250.5`):
+    /// a number, as `ImageEmbedReference` reads its width.
+    static func isImageSizeSegment<S: StringProtocol>(_ segment: S) -> Bool {
+        Double(segment.trimmingCharacters(in: .whitespacesAndNewlines))?.isFinite ?? false
+    }
+
+    /// An image embed's storage suffix (everything after `Name|`) split into the id
+    /// the display hides and the rest it shows, each shown segment with its `|`.
+    /// The id is the first segment that is not a size, wherever it stands: before the
+    /// size stayed visible, a typed `|300` landed in front of it (`Name|300|id`).
+    static func splitImageSuffix(_ suffix: String) -> (id: String?, shown: String) {
+        var id: String?
+        var shown = ""
+        for segment in suffix.split(separator: "|", omittingEmptySubsequences: false) {
+            if id == nil, !segment.isEmpty, !isImageSizeSegment(segment) {
+                id = String(segment)
+            } else {
+                shown += "|" + segment
+            }
+        }
+        return (id, shown)
+    }
+
+    /// The storage form of an image embed whose display content is `content`
+    /// (`Name|300`): the id goes right after the name, `![[Name|id|300]]`, the order
+    /// every reader of the file expects.
+    static func imageStorageFragment(content: String, id: String?) -> String {
+        guard let id, !id.isEmpty else { return "![[\(content)]]" }
+        guard let bar = content.firstIndex(of: "|") else { return "![[\(content)|\(id)]]" }
+        return "![[\(content[..<bar])|\(id)\(content[bar...])]]"
+    }
+
+    /// `content` (`Name|300`, the display content of an image embed) with its size
+    /// set to `width`, or taken out when `width` is nil. Other segments stay put.
+    static func imageEmbedContent(_ content: String, settingWidth width: Int?) -> String {
+        var segments = content.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+        let sizeIndex = segments.indices.dropFirst().first { isImageSizeSegment(segments[$0]) }
+        switch (sizeIndex, width) {
+        case let (index?, width?): segments[index] = String(width)
+        case let (index?, nil): segments.remove(at: index)
+        case let (nil, width?): segments.insert(String(width), at: 1)
+        case (nil, nil): break
+        }
+        return segments.joined(separator: "|")
     }
 
     /// Split a storage fragment `[[Name|<id>]]` into its display form and the opaque id.

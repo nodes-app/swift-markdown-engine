@@ -355,6 +355,7 @@ extension NativeTextView {
     }
 
     private func revealRangeIfNeeded(_ range: NSRange) {
+        if isResizingImage { return }
         if suppressAutoRevealOnce {
             suppressAutoRevealOnce = false
             return

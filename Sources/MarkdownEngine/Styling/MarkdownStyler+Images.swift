@@ -118,8 +118,8 @@ extension MarkdownStyler {
             if MarkdownDetection.isInsideCodeBlock(range: token.range, codeTokens: ctx.codeTokens) { continue }
 
             let isActive = ctx.activeTokenIndices.contains(idx)
-            let rawContent = ctx.nsText.substring(with: token.contentRange)  // = display name (no suffix)
-            // The uuid|width suffix lives in the `.wikiLinkID` side-channel (same as node links).
+            let rawContent = ctx.nsText.substring(with: token.contentRange)  // = `Name` or `Name|300`
+            // The id lives in the `.wikiLinkID` side-channel (same as node links); the size is in the text.
             let suffix = ctx.wikiLinkIDProvider(token.range)
             // Re-apply the attribute every restyle so makeStorageState can recover the suffix on
             // save — even on the image-not-found path (mirrors styleWikiLink). Load-bearing.
@@ -185,6 +185,11 @@ extension MarkdownStyler {
                 }
                 if !rendered {
                     appendSecondaryMarkers(for: token, to: &attrs, theme: ctx.configuration.theme)
+                } else if isActive {
+                    appendMutedSizeTail(for: token, to: &attrs, ctx: ctx)
+                    if let handle = imageEmbedConfig.resizeHandle {
+                        attrs.append((token.range, [.imageResizeHandle: handle]))
+                    }
                 }
             } else {
                 // Image not found — show syntax with marker coloring (like broken link)
@@ -192,5 +197,14 @@ extension MarkdownStyler {
             }
         }
         return attrs
+    }
+
+    /// `|300` after an open image's name reads as syntax, in the markers' ink.
+    private static func appendMutedSizeTail(for token: MarkdownToken, to attrs: inout [StyledRange], ctx: StylingContext) {
+        let content = token.contentRange
+        let bar = ctx.nsText.range(of: "|", options: [], range: content)
+        guard bar.location != NSNotFound else { return }
+        let tail = NSRange(location: bar.location, length: NSMaxRange(content) - bar.location)
+        attrs.append((tail, [.foregroundColor: ctx.configuration.theme.mutedText]))
     }
 }

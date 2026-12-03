@@ -35,7 +35,8 @@ We share what we are building day to day on Instagram. If the engine is useful t
 - **Wiki-style linking** with two-form storage / display roundtripping
   (`[[Name|<id>]]` ↔ `[[Name]]`)
 - **Image embeds** — both `![[Name]]` (Obsidian-style, embedder supplies the                           
-  bytes) and standard Markdown `![alt](url)`
+  bytes, sized in the text with `![[Name|300]]` or by an optional corner
+  handle) and standard Markdown `![alt](url)`
 - **LaTeX** — both block (`$$ … $$`) and inline (`$…$`), embedder supplies
   the renderer
 - **Code blocks** with embedder-supplied syntax highlighting and overlayable

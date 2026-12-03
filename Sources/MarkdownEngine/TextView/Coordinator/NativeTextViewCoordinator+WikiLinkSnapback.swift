@@ -32,22 +32,29 @@ extension NativeTextViewCoordinator {
               NSMaxRange(contentRange) <= docLen else { return nil }
         // Defensive: only re-sync once the caret has actually LEFT the token (the caret-delta math below assumes it).
         guard !NSLocationInRange(caretLoc, contentRange) else { return nil }
-        // Opaque suffix (uuid or uuid|width) lives in .wikiLinkID, uniform over the name run.
+        // The opaque id lives in .wikiLinkID, uniform over the content run.
         guard let suffix = storage.attribute(.wikiLinkID, at: contentRange.location, effectiveRange: nil) as? String,
               !suffix.isEmpty else { return nil }
         let bareID = suffix.split(separator: "|", maxSplits: 1).first.map(String.init) ?? suffix
         // Reject names with [[ ]] grammar chars (incl. '[') so a bracketed node name falls back to the stored label.
         guard let live = configuration.services.wikiLinks.name(forID: bareID), !live.isEmpty,
               live.rangeOfCharacter(from: CharacterSet(charactersIn: "|]\n\r[")) == nil else { return nil }
-        let currentName = (storage.string as NSString).substring(with: contentRange)
+        let nsText = storage.string as NSString
+        // An image's size follows its name (`Photo|300`): only the name is the target's
+        // to correct. Compared whole, a typed size read as a drifted name and was erased.
+        let nameRange = token.kind == .imageEmbed
+            ? (Self.imageEmbedNameRange(of: token, in: nsText) ?? contentRange)
+            : contentRange
+        let currentName = nsText.substring(with: nameRange)
         guard live != currentName else { return nil } // no churn + loop terminator
 
         textView.breakUndoCoalescing()
         isProgrammaticEdit = true
         defer { isProgrammaticEdit = false }
-        guard textView.shouldChangeText(in: contentRange, replacementString: live) else { return nil }
-        storage.replaceCharacters(in: contentRange, with: live)
-        let newContentRange = NSRange(location: contentRange.location, length: (live as NSString).length)
+        guard textView.shouldChangeText(in: nameRange, replacementString: live) else { return nil }
+        storage.replaceCharacters(in: nameRange, with: live)
+        let delta = (live as NSString).length - nameRange.length
+        let newContentRange = NSRange(location: contentRange.location, length: contentRange.length + delta)
         storage.addAttribute(.wikiLinkID, value: suffix, range: newContentRange)
         // Suppress the auto-reveal that didChangeText's writeback can trigger (a tall image embed
         // would otherwise scroll-jump on snap-back). The caller suppresses the final setSelectedRange too.
@@ -56,9 +63,18 @@ extension NativeTextViewCoordinator {
         textView.undoManager?.setActionName("Update Link Name")
         textView.breakUndoCoalescing()
 
-        let delta = (live as NSString).length - contentRange.length
         // Caret is OUTSIDE the token (it just left). Shift only if the link is before the caret.
         let newCaret = (NSMaxRange(contentRange) <= caretLoc) ? caretLoc + delta : caretLoc
         return newCaret
+    }
+
+    /// The name part of an image embed's content: up to its first `|`. What follows
+    /// is its size (`![[Photo|300]]`), which is the reader's, not the target's.
+    static func imageEmbedNameRange(of token: MarkdownToken, in text: NSString) -> NSRange? {
+        let content = token.contentRange
+        guard content.location != NSNotFound, NSMaxRange(content) <= text.length else { return nil }
+        let bar = text.range(of: "|", options: [], range: content)
+        guard bar.location != NSNotFound else { return content }
+        return NSRange(location: content.location, length: bar.location - content.location)
     }
 }
