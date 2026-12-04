@@ -29,6 +29,8 @@ extension NativeTextView {
             // text, but the text view's tracking areas are not occlusion-aware
             // and super keeps setting the I-beam through it.
             NSCursor.arrow.set()
+        } else if imageResizeTarget(at: convert(event.locationInWindow, from: nil)) != nil {
+            Self.imageResizeCursor.set()
         } else {
             super.mouseMoved(with: event)
             applyReadOnlyCursor(for: event)
@@ -43,6 +45,8 @@ extension NativeTextView {
             NSCursor.arrow.set()
         } else if isEditable, isOverWideTableOverlay(event) {
             NSCursor.arrow.set()
+        } else if imageResizeTarget(at: convert(event.locationInWindow, from: nil)) != nil {
+            Self.imageResizeCursor.set()
         } else {
             super.mouseEntered(with: event)
             applyReadOnlyCursor(for: event)

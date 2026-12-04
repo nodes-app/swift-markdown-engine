@@ -22,6 +22,10 @@ extension NativeTextView {
         // The open tokens before this click: a click into a link that was
         // already open is meant to edit its syntax (NativeTextView+LinkSyntaxClick).
         let activeBefore = (delegate as? NativeTextViewCoordinator)?.activeTokenIndices ?? []
+        if let target = imageResizeTarget(at: convert(event.locationInWindow, from: nil)) {
+            trackImageResize(from: event, target: target)
+            return
+        }
         if let toggled = toggleTaskCheckboxIfHit(event: event), toggled { return }
         if remapClickInParagraphSpacing(event: event) {
             moveCaretOutOfHiddenLinkSyntax(after: event, activeBefore: activeBefore)
