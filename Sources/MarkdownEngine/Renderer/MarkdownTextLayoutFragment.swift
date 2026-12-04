@@ -578,8 +578,7 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
             let blockOffsetY = ts.attribute(.latexBlockOffsetY, at: attrRange.location, effectiveRange: nil) as? CGFloat
             if let rect = blockImageDrawRect(attrRange: attrRange, imageBounds: imageBounds, blockOffsetY: blockOffsetY, point: point) {
                 if let handle = ts.attribute(.imageResizeHandle, at: attrRange.location, effectiveRange: nil) as? ImageResizeHandleStyle {
-                    let reach = handle.diameter / 2 + handle.lineWidth
-                    rects.append(rect.insetBy(dx: -reach, dy: -reach))
+                    rects.append(rect.insetBy(dx: -handle.reach, dy: -handle.reach))
                 } else {
                     rects.append(rect)
                 }
@@ -607,25 +606,15 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
             let offset = ts.attribute(.latexBlockOffsetY, at: attrRange.location, effectiveRange: nil) as? CGFloat
             if let rect = blockImageDrawRect(attrRange: attrRange, imageBounds: bounds, blockOffsetY: offset, point: point) {
                 images.append(ResizableImage(range: attrRange, rect: rect,
-                                             grip: resizeGripCenter(for: rect, style: style, point: point), style: style))
+                                             grip: CGPoint(x: rect.maxX, y: rect.maxY), style: style))
             }
         }
         return images
     }
 
-    /// The grip's centre: the image's bottom-right corner, pulled in where that
-    /// corner meets the column's edge. The text view clips at the column (no line
-    /// fragment padding), so half the grip of a full-width image went missing.
-    private func resizeGripCenter(for rect: CGRect, style: ImageResizeHandleStyle, point: CGPoint) -> CGPoint {
-        var x = rect.maxX
-        if let width = textLayoutManager?.textContainer?.size.width, width > 0 {
-            let columnRight = point.x - layoutFragmentFrame.origin.x + width
-            x = min(x, columnRight - style.diameter / 2 - style.lineWidth / 2)
-        }
-        return CGPoint(x: x, y: rect.maxY)
-    }
-
-    private func drawResizeHandle(_ style: ImageResizeHandleStyle, around rect: CGRect, point: CGPoint) {
+    /// The grip sits on the bottom-right corner; `ImageEmbedStyle.maxWidth` keeps
+    /// room for it at the column's edge.
+    private func drawResizeHandle(_ style: ImageResizeHandleStyle, around rect: CGRect) {
         let dragging = (textLayoutManager?.textContainer?.textView as? NativeTextView)?.isResizingImage == true
         style.color.setStroke()
         // Inside the image's edge: outside it, the left side fell off the column.
@@ -633,8 +622,7 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
         line.lineWidth = style.lineWidth
         line.stroke()
         let d = style.diameter
-        let center = resizeGripCenter(for: rect, style: style, point: point)
-        let grip = NSBezierPath(ovalIn: CGRect(x: center.x - d / 2, y: center.y - d / 2, width: d, height: d))
+        let grip = NSBezierPath(ovalIn: CGRect(x: rect.maxX - d / 2, y: rect.maxY - d / 2, width: d, height: d))
         (dragging ? style.color : style.fill).setFill()
         grip.fill()
         grip.lineWidth = style.lineWidth
@@ -678,7 +666,7 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
             }
             image.draw(in: drawRect)
             if isBlock, let handle = ts.attribute(.imageResizeHandle, at: attrRange.location, effectiveRange: nil) as? ImageResizeHandleStyle {
-                drawResizeHandle(handle, around: drawRect, point: point)
+                drawResizeHandle(handle, around: drawRect)
             }
         }
     }

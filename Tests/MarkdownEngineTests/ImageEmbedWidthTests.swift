@@ -150,4 +150,22 @@ struct ImageEmbedWidthEditorTests {
             #expect(wearsHandle() == (handle != nil))
         }
     }
+
+    /// The text view clips at the column, so the widest image leaves room for the
+    /// grip: otherwise it was pushed off the corner of a full-width image.
+    @Test func aFullWidthImageLeavesRoomForItsGrip() throws {
+        let style = ImageResizeHandleStyle(color: .systemRed)
+        var widths: [CGFloat] = []
+        for handle in [nil, style] {
+            let (coordinator, textView) = editor(handle: handle)
+            coordinator.rebuildTextStorageAndStyle(textView, from: "Intro\n\n![[Photo|uuid1]]\n\nEnd\n")
+            let storage = try #require(textView.textStorage)
+            var width: CGFloat?
+            storage.enumerateAttribute(.latexBounds, in: NSRange(location: 0, length: storage.length)) { value, _, stop in
+                if let rect = (value as? NSValue)?.rectValue { width = rect.width; stop.pointee = true }
+            }
+            widths.append(try #require(width))
+        }
+        #expect(widths[1] == widths[0] - (style.diameter / 2 + style.lineWidth))
+    }
 }
