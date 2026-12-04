@@ -509,6 +509,8 @@ public struct ImageEmbedStyle: Sendable {
     /// A handle on the open image's bottom-right corner: dragging it writes the
     /// width into the text (`![[Photo|300]]`), dragging to the column's edge or
     /// double-clicking it takes the width out again. Nil (the default) draws none.
+    /// With a handle, the widest image stops short of the column's edge by the
+    /// grip's overhang, so the grip stays on the corner at full width.
     public var resizeHandle: ImageResizeHandleStyle?
 
     public init(
@@ -528,6 +530,17 @@ public struct ImageEmbedStyle: Sendable {
     }
 
     public static let `default` = ImageEmbedStyle()
+
+    /// The widest an embed draws: the column, less the grip's overhang. The text
+    /// view clips at the column, so a full-width image cut its grip in half.
+    func maxWidth(in container: NSTextContainer?) -> CGFloat {
+        var width = fallbackMaxWidth
+        if let container {
+            let column = container.size.width - container.lineFragmentPadding * 2
+            if column > 0 && column < unreasonableMaxWidth { width = column }
+        }
+        return width - (resizeHandle?.reach ?? 0)
+    }
 }
 
 /// How an open image's resize handle draws: a line round the image in `color`
@@ -556,6 +569,9 @@ public struct ImageResizeHandleStyle: Hashable, Sendable {
         self.lineWidth = lineWidth
         self.step = step
     }
+
+    /// How far the grip reaches past the image's corner.
+    var reach: CGFloat { diameter / 2 + lineWidth }
 }
 
 // MARK: - LaTeX

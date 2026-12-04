@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-- `ImageEmbedStyle.resizeHandle` (`ImageResizeHandleStyle`) puts a grip on the open image's bottom-right corner and a line round the image. Dragging it writes the width into the text as `![[Name|300]]`, live, in steps of `step` points and as one undo step ("Resize Image"). At the column's edge the width comes out again (an image narrower than the column gets the column's width instead), and a double-click takes it out. Off by default.
+- `ImageEmbedStyle.resizeHandle` (`ImageResizeHandleStyle`) puts a grip on the open image's bottom-right corner and a line round the image. Dragging it writes the width into the text as `![[Name|300]]`, live, in steps of `step` points and as one undo step ("Resize Image"). At the column's edge the width comes out again (an image narrower than the column gets the column's width instead), and a double-click takes it out. Off by default. With a handle the widest image stops short of the column by the grip's overhang (`diameter / 2 + lineWidth`), so the grip stays on the corner at full width: the text view clips at the column.
 
 ### Changed
 - An image embed's size shows in its display form: `![[Name|<id>|300]]` displays as `![[Name|300]]`, only the id hidden, as a link's is. The size used to be hidden with the id, so the width an image was drawn at could neither be seen nor edited in the text. Storage still writes the id right after the name.

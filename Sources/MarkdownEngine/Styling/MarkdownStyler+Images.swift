@@ -134,14 +134,7 @@ extension MarkdownStyler {
 
             if let image = EmbeddedImageCache.shared.image(for: reference, services: ctx.services) {
                 let imageEmbedConfig = ctx.configuration.imageEmbed
-                // Determine max width from text container
-                let maxWidth: CGFloat = {
-                    if let tc = ctx.layoutBridge?.firstTextContainer {
-                        let w = tc.containerSize.width - tc.lineFragmentPadding * 2
-                        if w > 0 && w < imageEmbedConfig.unreasonableMaxWidth { return w }
-                    }
-                    return imageEmbedConfig.fallbackMaxWidth
-                }()
+                let maxWidth = imageEmbedConfig.maxWidth(in: ctx.layoutBridge?.firstTextContainer)
 
                 let minWidth = imageEmbedConfig.minimumWidth
                 let imageSize = image.size

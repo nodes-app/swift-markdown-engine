@@ -81,7 +81,7 @@ extension NativeTextView {
             return
         }
 
-        let maxWidth = imageEmbedMaxWidth
+        let maxWidth = configuration.imageEmbed.maxWidth(in: textContainer)
         let natural = (textStorage?.attribute(.latexImage, at: target.embedStart, effectiveRange: nil) as? NSImage)?.size.width ?? maxWidth
         let minimum = configuration.imageEmbed.minimumWidth
         let step = max(1, target.style.step)
@@ -157,16 +157,6 @@ extension NativeTextView {
         let close = text.range(of: "]]", options: [], range: NSRange(location: start, length: NSMaxRange(line) - start))
         guard close.location != NSNotFound else { return nil }
         return NSRange(location: start, length: close.location - start)
-    }
-
-    /// The widest an image draws: the column, as the styler measures it.
-    private var imageEmbedMaxWidth: CGFloat {
-        let style = configuration.imageEmbed
-        if let container = textContainer {
-            let width = container.size.width - container.lineFragmentPadding * 2
-            if width > 0 && width < style.unreasonableMaxWidth { return width }
-        }
-        return style.fallbackMaxWidth
     }
 
     private func redrawImage(at embedStart: Int) {
