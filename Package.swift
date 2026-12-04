@@ -23,7 +23,9 @@ let package = Package(
         .library(name: "MarkdownEngineLatex", targets: ["MarkdownEngineLatex"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/mgriebling/SwiftMath", from: "1.7.0"),
+        // 1.7.x only: 1.8.0 line-breaks a formula at its label's current width, and
+        // the Latex bridge typesets before sizing its label (inline came out as block).
+        .package(url: "https://github.com/mgriebling/SwiftMath", .upToNextMinor(from: "1.7.3")),
     ],
     targets: [
         .target(name: "MarkdownEngine"),
