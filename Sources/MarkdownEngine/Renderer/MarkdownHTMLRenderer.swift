@@ -155,7 +155,7 @@ public enum MarkdownHTMLRenderer {
         var index = 0
         // The shallowest item is the outer level: starting at the FIRST item's
         // indent dropped every shallower item after it (a copy opening on a sub-item).
-        return renderListLevel(items, &index, indent: items.map(\.indent).min() ?? 0, ns: ns, env: env)
+        return renderListLevel(items, &index, indent: items.filter { !$0.isContinuation }.map(\.indent).min() ?? 0, ns: ns, env: env)
     }
 
     /// One nesting level, consuming items until one is shallower than `indent`.
@@ -179,6 +179,17 @@ public enum MarkdownHTMLRenderer {
 
         while index < items.count {
             let item = items[index]
+            if item.isContinuation {
+                let content = renderInlines(item.inlines, ns: ns, env: env)
+                if let last = buffer.last, last.hasSuffix("</li>") {
+                    buffer[buffer.count - 1] = String(last.dropLast(5)) + "\n" + content + "</li>"
+                } else {
+                    flush()
+                    out.append("<p>\(content)</p>")
+                }
+                index += 1
+                continue
+            }
             if item.indent < indent { break }
             if item.indent > indent {
                 let sub = renderListLevel(items, &index, indent: item.indent, ns: ns, env: env)

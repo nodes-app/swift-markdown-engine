@@ -267,7 +267,11 @@ enum MarkdownASTStyler {
                 scan = lineRange.location                    // blank line: loose-list spacing
                 continue
             }
-            guard let m = seedOrderedLineRegex.firstMatch(in: line as String, range: full) else { break }
+            guard let m = seedOrderedLineRegex.firstMatch(in: line as String, range: full) else {
+                guard BlockParser.isListContinuation(line as String) else { break }
+                scan = lineRange.location
+                continue
+            }
             let ws = MarkdownLists.leadingWhitespaceRegex.firstMatch(in: line as String, range: full)
                 .map { line.substring(with: $0.range) } ?? ""
             let number = m.range(at: 2).location != NSNotFound ? Int(line.substring(with: m.range(at: 2))) : nil
@@ -329,6 +333,10 @@ enum MarkdownASTStyler {
                         counters = [:]
                         needsSeed = true
                     }
+                    if item.isContinuation {
+                        previousItemEnd = NSMaxRange(item.range)
+                        continue
+                    }
                     if item.ordered, let literal = item.number {
                         if needsSeed {
                             counters = seedOrderedCounters(above: item.marker.location, in: ns)
@@ -365,7 +373,12 @@ enum MarkdownASTStyler {
     }
 
     /// AST list-item decoration: indent paragraph, `•` bullet, checkbox + strikethrough, all caret-aware.
-    private static func styleListItem(_ item: ListItem, displayNumber: Int?, ctx: Ctx, into attrs: inout [StyledRange]) {
+    @discardableResult
+    private static func styleListItem(_ item: ListItem, displayNumber: Int?, ctx: Ctx, into attrs: inout [StyledRange]) -> CGFloat? {
+        if let owner = item.continuationOf {
+            styleListContinuation(item, owner: owner, ctx: ctx, into: &attrs)
+            return nil
+        }
         // `helpersEnabled` switches EDITING conveniences (auto-continue,
         // auto-indent, `- ` → `•`) — its own doc promises lists still render.
         // Returning here for every item also dropped the `.taskCheckbox`
@@ -374,7 +387,7 @@ enum MarkdownASTStyler {
         // the app altogether (#1031). A task item keeps its box; the bullet
         // and number overlays stay with the helpers.
         let helpers = ctx.config.lists.helpersEnabled
-        guard helpers || item.checkbox != nil else { return }
+        guard helpers || item.checkbox != nil else { return nil }
 
         // Line content (item line minus its trailing newline).
         var line = item.range
@@ -466,7 +479,7 @@ enum MarkdownASTStyler {
             if let box = item.checkbox, !taskRevealed {
                 styleTaskMarker(item, box: box, ctx: ctx, into: &attrs)
             }
-            return
+            return ps.headIndent
         }
         let lineHeight = ctx.baseLineHeight + ctx.config.lists.extraLineHeight
         ps.minimumLineHeight = lineHeight
@@ -487,12 +500,12 @@ enum MarkdownASTStyler {
 
         // 2. Marker decoration (suppressed while the caret edits the syntax).
         if let box = item.checkbox {
-            if taskRevealed { return }
+            if taskRevealed { return ps.headIndent }
             styleTaskMarker(item, box: box, ctx: ctx, into: &attrs)
         } else if !item.ordered {
             let syntax = NSRange(location: item.marker.location,
                                  length: item.contentRange.location - item.marker.location)
-            if NSLocationInRange(ctx.caret, syntax) { return }
+            if NSLocationInRange(ctx.caret, syntax) { return ps.headIndent }
             attrs.append((item.marker, [.bulletMarker: true, .foregroundColor: NSColor.clear]))
         } else if orderedOverlayActive, let displayNumber {
             // Hide the ENTIRE source marker (digits + dot) as one unit and paint
@@ -526,6 +539,41 @@ enum MarkdownASTStyler {
             }
             attrs.append((item.marker, markerAttrs))
         }
+        return ps.headIndent
+    }
+
+    private static func styleListContinuation(_ item: ListItem, owner: NSRange, ctx: Ctx, into attrs: inout [StyledRange]) {
+        guard ctx.config.lists.helpersEnabled else { return }
+        let ownerItem = DocumentAST.listItemHeader(owner, ctx.ns)
+        var scratch: [StyledRange] = []
+        guard let contentIndent = styleListItem(ownerItem, displayNumber: ctx.orderedDisplayNumbers[ownerItem.marker.location],
+                                                ctx: ctx, into: &scratch) else { return }
+        var line = item.range
+        while line.length > 0 {
+            let last = ctx.ns.character(at: NSMaxRange(line) - 1)
+            guard last == 0x0A || last == 0x0D else { break }
+            line.length -= 1
+        }
+        let leading = ctx.ns.substring(with: NSRange(location: item.range.location, length: item.indent))
+        let lineHeight = ctx.baseLineHeight + ctx.config.lists.extraLineHeight
+        let ps = NSMutableParagraphStyle()
+        ps.minimumLineHeight = lineHeight
+        ps.maximumLineHeight = lineHeight
+        ps.lineSpacing = 0
+        ps.paragraphSpacing = ctx.baseParagraphSpacing
+        ps.paragraphSpacingBefore = 0
+        ps.defaultTabInterval = ctx.config.lists.indentPerLevel
+        if leading.contains("\t") {
+            ps.tabStops = [NSTextTab(textAlignment: .left, location: contentIndent)]
+            ps.firstLineHeadIndent = 0
+            ps.headIndent = contentIndent
+        } else {
+            let leadingWidth = HeadingHelpers.textWidth(leading, font: ctx.baseFont)
+            ps.tabStops = []
+            ps.firstLineHeadIndent = max(0, contentIndent - leadingWidth)
+            ps.headIndent = ps.firstLineHeadIndent + leadingWidth
+        }
+        attrs.append((line, [.paragraphStyle: ps]))
     }
 
     /// A task item's own decoration, shared by both geometries: hide `- [ ] `,

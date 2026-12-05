@@ -75,6 +75,15 @@ struct OrderedListDisplayNumberingTests {
     /// A two-region scope (caret paragraph + previous-caret paragraph — what
     /// every click builds) drops the prose between the lists from the block
     /// array. The count must not flow across that hole.
+    @Test("an indented line under an item does not end the numbering")
+    func continuationLineKeepsCounting() {
+        let text = "1. one\n   more about one\n1. two\n"
+        let ns = text as NSString
+        let two = ns.range(of: "1. two")
+        #expect(overlays(style(text)).map(\.text) == ["2."])
+        #expect(overlays(style(text, scoped: [ns.paragraphRange(for: two)])).map(\.text) == ["2."])
+    }
+
     @Test("prose between two lists still ends the run when the scope skips it")
     func disjointScopeDoesNotCarryTheCountIntoTheNextList() {
         let text = "1. one\n2. two\n\nProse paragraph here.\n\n1. alpha\n2. beta\n"

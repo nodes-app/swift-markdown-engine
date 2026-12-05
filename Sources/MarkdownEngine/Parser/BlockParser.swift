@@ -236,6 +236,12 @@ enum BlockParser {
                 if winLast + 1 < oldBlocks.count, oldBlocks[winLast + 1].kind == .paragraph {
                     return nil
                 }
+            case .list:
+                if winLast + 1 < oldBlocks.count, oldBlocks[winLast + 1].kind == .paragraph {
+                    let followingStart = oldBlocks[winLast + 1].range.location + delta
+                    let followingLine = newNS.substring(with: newNS.lineRange(for: NSRange(location: followingStart, length: 0)))
+                    if isListContinuation(followingLine, registry: registry) { return nil }
+                }
             default: break
             }
         }
@@ -326,7 +332,11 @@ enum BlockParser {
             } else if isListItem(line) {
                 // Consecutive list-item lines form one list block; per-item detail is parsed in DocumentAST.
                 var end = i
-                while end + 1 < lines.count, isListItem(lineText(end + 1)) { end += 1 }
+                while end + 1 < lines.count {
+                    let next = lineText(end + 1)
+                    guard isListItem(next) || isListContinuation(next, registry: registry) else { break }
+                    end += 1
+                }
                 blocks.append(Block(kind: .list, range: union(lines[i...end])))
                 i = end + 1
 
@@ -434,6 +444,13 @@ enum BlockParser {
         // A space/tab must follow the marker — a bare `-`/`*`/`1.` stays literal (pre-AST bullet behavior).
         guard let after = rest.first else { return false }
         return after == " " || after == "\t"
+    }
+
+    static func isListContinuation(_ line: String, registry: ExtensionRegistry = .empty) -> Bool {
+        guard let first = line.first, first == " " || first == "\t" else { return false }
+        return !isBlank(line) && !isListItem(line) && !isHeading(line) && !isBlockquote(line)
+            && !isThematicBreak(line) && !isTableRow(line) && !isBlockLatexOpen(line)
+            && registry.blockEntry(opening: line) == nil
     }
 
     /// A GFM table row: `^[ \t]*\|.+\|[ \t]*$` — outer pipes, content between.

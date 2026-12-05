@@ -71,6 +71,31 @@ struct ListParsingTests {
         #expect(blocks.contains { if case .thematicBreak = $0.kind { return true }; return false })
     }
 
+    @Test func indentedLineUnderAnItemContinuesThatItem() throws {
+        let text = "- first\n  attached note\n- second\n"
+        let lists = BlockParser.parse(text).filter { if case .list = $0.kind { return true }; return false }
+        #expect(lists.count == 1)
+        let it = try #require(items(text))
+        #expect(it.count == 3)
+        #expect(!it[0].isContinuation)
+        #expect(it[1].continuationOf == it[0].range)
+        #expect((text as NSString).substring(with: it[1].contentRange) == "attached note")
+        #expect(!it[2].isContinuation)
+    }
+
+    @Test func indentedBlockStartsAreNotContinuations() {
+        #expect(BlockParser.isListContinuation("  note"))
+        #expect(BlockParser.isListContinuation("\tnote"))
+        #expect(!BlockParser.isListContinuation("note"))
+        #expect(!BlockParser.isListContinuation("   "))
+        #expect(!BlockParser.isListContinuation("  - item"))
+        #expect(!BlockParser.isListContinuation("  # heading"))
+        #expect(!BlockParser.isListContinuation("  > quote"))
+        #expect(!BlockParser.isListContinuation("  ---"))
+        #expect(!BlockParser.isListContinuation("  | a | b |"))
+        #expect(!BlockParser.isListContinuation("  $$"))
+    }
+
     @Test func plainLineAfterListDoesNotMergeIn() {
         let blocks = BlockParser.parse("- item\ntext\n")
         #expect(hasList(blocks))

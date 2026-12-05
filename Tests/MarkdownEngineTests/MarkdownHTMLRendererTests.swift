@@ -47,6 +47,12 @@ struct MarkdownHTMLRendererTests {
                 == "<ul>\n<li>a\n<ol>\n<li>b</li>\n</ol>\n</li>\n<li>c</li>\n</ul>")
     }
 
+    @Test("an indented line under an item stays inside that item's <li>")
+    func continuationLine() {
+        #expect(html("- a\n  b\n- c") == "<ul>\n<li>a\nb</li>\n<li>c</li>\n</ul>")
+        #expect(html("- a\n\t- b\n\t  c") == "<ul>\n<li>a\n<ul>\n<li>b\nc</li>\n</ul>\n</li>\n</ul>")
+    }
+
     @Test("a list that opens deeper than it continues keeps every item")
     func listOpeningOnASubItem() {
         #expect(html("  - b\n- c") == "<ul>\n<li>b</li>\n</ul>\n<ul>\n<li>c</li>\n</ul>")

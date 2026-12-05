@@ -22,6 +22,9 @@ struct ListItem: Equatable {
     let indent: Int
     let contentRange: NSRange   // text after the marker (and checkbox)
     let inlines: [InlineNode]
+    var continuationOf: NSRange? = nil
+
+    var isContinuation: Bool { continuationOf != nil }
 }
 
 /// An extension-supplied fenced block. `closeFence` is nil when the block is
@@ -304,11 +307,41 @@ enum DocumentAST {
         var items: [ListItem] = []
         items.reserveCapacity(lineRanges.count)
         for line in lineRanges {
-            items.append(
-                listItem(line, ns, scoped: true, registry: registry)
-            )
+            if BlockParser.isListItem(ns.substring(with: line)) {
+                items.append(listItem(line, ns, scoped: true, registry: registry))
+            } else {
+                items.append(continuationItem(line, ns, in: range, registry: registry))
+            }
         }
         return .list(range: range, items: items)
+    }
+
+    private static func continuationItem(_ lineRange: NSRange, _ ns: NSString, in block: NSRange,
+                                         registry: ExtensionRegistry) -> ListItem {
+        let end = NSMaxRange(lineRange)
+        var i = lineRange.location
+        while i < end, ns.character(at: i) == space || ns.character(at: i) == tab { i += 1 }
+        var contentEnd = end
+        while contentEnd > i, isLineBreak(ns.character(at: contentEnd - 1)) { contentEnd -= 1 }
+        let content = NSRange(location: i, length: max(0, contentEnd - i))
+        return ListItem(range: lineRange, marker: NSRange(location: i, length: 0), ordered: false, number: nil,
+                        checkbox: nil, checked: false, indent: i - lineRange.location,
+                        contentRange: content, inlines: InlineParser.parse(ns, range: content, registry: registry),
+                        continuationOf: owningItemLine(above: lineRange, ns, in: block))
+    }
+
+    private static func owningItemLine(above lineRange: NSRange, _ ns: NSString, in block: NSRange) -> NSRange {
+        var cursor = lineRange.location
+        while cursor > block.location {
+            let previous = ns.lineRange(for: NSRange(location: cursor - 1, length: 0))
+            if BlockParser.isListItem(ns.substring(with: previous)) { return previous }
+            cursor = previous.location
+        }
+        return ns.lineRange(for: NSRange(location: block.location, length: 0))
+    }
+
+    static func listItemHeader(_ lineRange: NSRange, _ ns: NSString) -> ListItem {
+        listItem(lineRange, ns, scoped: false)
     }
 
     /// Parse one list-item line: indent, marker, optional task checkbox, inline content.

@@ -396,6 +396,22 @@ struct TaskCheckboxGeometryStylerTests {
         #expect(headIndent(in: style("- [x] task"), at: 0) == taskIndent)
     }
 
+    @Test("an indented line under an item starts where the item's text starts")
+    func continuationLineAlignsWithItemText() throws {
+        for text in ["- item\n  note that wraps", "- [ ] task\n  note that wraps"] {
+            let attrs = style(text)
+            let itemIndent = try #require(headIndent(in: attrs, at: 0))
+            let noteStart = (text as NSString).range(of: "  note").location
+            var noteStyle: NSParagraphStyle?
+            for (range, a) in attrs where NSLocationInRange(noteStart, range) {
+                if let ps = a[.paragraphStyle] as? NSParagraphStyle { noteStyle = ps }
+            }
+            let ps = try #require(noteStyle)
+            #expect(abs(ps.firstLineHeadIndent + width("  ") - itemIndent) < 0.01)
+            #expect(abs(ps.headIndent - itemIndent) < 0.01)
+        }
+    }
+
     @Test("revealed task (caret in syntax): no collapse, indent uses the full raw width")
     func revealedTaskKeepsFullSyntaxWidth() {
         let attrs = style("- [ ] task", caret: 3)

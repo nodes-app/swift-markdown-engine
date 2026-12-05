@@ -37,6 +37,7 @@ struct ParseIncrementalEquivalenceTests {
         "# Heading level one",
         "## Second heading",
         "- list item with `inline code`",
+        "  continued under the item",
         "1. ordered item",
         "> a blockquote line",
         "| a | b |", "|---|---|", "| 1 | 2 |",
