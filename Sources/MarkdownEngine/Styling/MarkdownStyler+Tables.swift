@@ -25,6 +25,25 @@ extension MarkdownStyler {
         let rows: [[String]]
     }
 
+    final class TableCellGeometry {
+        let columnEdges: [CGFloat]
+        let rowEdges: [CGFloat]
+
+        init(columnEdges: [CGFloat], rowEdges: [CGFloat]) {
+            self.columnEdges = columnEdges
+            self.rowEdges = rowEdges
+        }
+
+        func cell(at point: CGPoint) -> (row: Int, column: Int)? {
+            guard columnEdges.count > 1, rowEdges.count > 1 else { return nil }
+            func index(of value: CGFloat, in edges: [CGFloat]) -> Int {
+                let last = edges.count - 2
+                return min(last, max(0, (edges.lastIndex { $0 <= value } ?? 0)))
+            }
+            return (index(of: point.y, in: rowEdges), index(of: point.x, in: columnEdges))
+        }
+    }
+
     /// Rendered-table image cache. A table's pixels depend only on its source,
     /// font, colors, and appearance — so identical keys can reuse the NSImage
     /// instead of re-rendering every inactive table on every keystroke.
@@ -683,7 +702,7 @@ extension MarkdownStyler {
         let headerFill = mutedColor(alpha: 0.08)
 
         // Flipped image so AppKit handles the y-flip; a manual transform mirror would flip glyphs too.
-        return NSImage(size: size, flipped: true) { _ in
+        let image = NSImage(size: size, flipped: true) { _ in
             // Header row fill
             headerFill.setFill()
             NSBezierPath(rect: NSRect(
@@ -758,6 +777,78 @@ extension MarkdownStyler {
             }
             return true
         }
+        registerTableCellGeometry(TableCellGeometry(columnEdges: columnLeft, rowEdges: rowTop), for: image)
+        return image
+    }
+
+    private static let tableCellGeometryLock = NSLock()
+    private static let tableCellGeometries = NSMapTable<NSImage, TableCellGeometry>(
+        keyOptions: [.weakMemory, .objectPointerPersonality],
+        valueOptions: .strongMemory
+    )
+
+    private static func registerTableCellGeometry(_ geometry: TableCellGeometry, for image: NSImage) {
+        tableCellGeometryLock.lock()
+        tableCellGeometries.setObject(geometry, forKey: image)
+        tableCellGeometryLock.unlock()
+    }
+
+    static func tableCellGeometry(for image: NSImage) -> TableCellGeometry? {
+        tableCellGeometryLock.lock()
+        defer { tableCellGeometryLock.unlock() }
+        return tableCellGeometries.object(forKey: image)
+    }
+
+    static func tableCellCaretLocation(row: Int, column: Int, tableRange: NSRange, in ns: NSString) -> Int? {
+        var rowLines: [NSRange] = []
+        var cursor = tableRange.location
+        let tableEnd = NSMaxRange(tableRange)
+        while cursor < tableEnd {
+            var lineEnd = 0
+            var contentEnd = 0
+            ns.getLineStart(nil, end: &lineEnd, contentsEnd: &contentEnd, for: NSRange(location: cursor, length: 0))
+            let content = NSRange(location: cursor, length: min(contentEnd, tableEnd) - cursor)
+            if !ns.substring(with: content).trimmingCharacters(in: .whitespaces).isEmpty {
+                rowLines.append(content)
+            }
+            guard lineEnd > cursor else { break }
+            cursor = lineEnd
+        }
+        let lineIndex = row == 0 ? 0 : row + 1
+        guard row >= 0, column >= 0, lineIndex < rowLines.count else { return nil }
+        let line = rowLines[lineIndex]
+        let end = NSMaxRange(line)
+        let pipe: unichar = 0x7C
+        let backslash: unichar = 0x5C
+        func isSpace(_ c: unichar) -> Bool { c == 0x20 || c == 0x09 }
+
+        var i = line.location
+        while i < end, isSpace(ns.character(at: i)) { i += 1 }
+        if i < end, ns.character(at: i) == pipe { i += 1 }
+        var cells: [NSRange] = []
+        var cellStart = i
+        var escaped = false
+        while i < end {
+            let c = ns.character(at: i)
+            if escaped {
+                escaped = false
+            } else if c == backslash {
+                escaped = true
+            } else if c == pipe {
+                cells.append(NSRange(location: cellStart, length: i - cellStart))
+                cellStart = i + 1
+            }
+            i += 1
+        }
+        let trailing = NSRange(location: cellStart, length: end - cellStart)
+        if !ns.substring(with: trailing).trimmingCharacters(in: .whitespaces).isEmpty || cells.isEmpty {
+            cells.append(trailing)
+        }
+        let cell = cells[min(column, cells.count - 1)]
+        var contentEnd = NSMaxRange(cell)
+        while contentEnd > cell.location, isSpace(ns.character(at: contentEnd - 1)) { contentEnd -= 1 }
+        if contentEnd > cell.location { return contentEnd }
+        return min(cell.location + 1, NSMaxRange(cell))
     }
 
     // MARK: - Scrollable table helpers

@@ -172,7 +172,17 @@ final class WideTableImageView: NSImageView {
             return
         }
         textView.window?.makeFirstResponder(textView)
-        textView.setSelectedRange(NSRange(location: location, length: 0))
+        textView.setSelectedRange(NSRange(location: cellLocation(for: event, in: textView) ?? location, length: 0))
+    }
+
+    private func cellLocation(for event: NSEvent, in textView: NativeTextView) -> Int? {
+        guard let image, let geometry = MarkdownStyler.tableCellGeometry(for: image),
+              let storage = textView.textStorage,
+              let anchor = ownerOverlay?.anchorTextLocation else { return nil }
+        let viewPoint = convert(event.locationInWindow, from: nil)
+        let imagePoint = CGPoint(x: viewPoint.x, y: isFlipped ? viewPoint.y : bounds.height - viewPoint.y)
+        return NativeTextView.tableCellCaretLocation(anchor: anchor, geometry: geometry,
+                                                     imagePoint: imagePoint, in: storage)
     }
 }
 

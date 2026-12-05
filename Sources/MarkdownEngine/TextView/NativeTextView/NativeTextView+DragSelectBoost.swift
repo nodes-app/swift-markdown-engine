@@ -27,6 +27,7 @@ extension NativeTextView {
             return
         }
         if let toggled = toggleTaskCheckboxIfHit(event: event), toggled { return }
+        if placeCaretInClickedTableCell(event: event) { return }
         if remapClickInParagraphSpacing(event: event) {
             moveCaretOutOfHiddenLinkSyntax(after: event, activeBefore: activeBefore)
             return

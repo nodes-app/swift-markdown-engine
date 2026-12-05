@@ -612,6 +612,31 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
         return images
     }
 
+    struct RenderedTable {
+        let anchor: Int
+        let rect: CGRect
+        let geometry: MarkdownStyler.TableCellGeometry
+    }
+
+    func renderedTables(at point: CGPoint = .zero) -> [RenderedTable] {
+        guard let ts = textStorage, let range = fragmentNSRange, range.length > 0 else { return [] }
+        var tables: [RenderedTable] = []
+        ts.enumerateAttribute(.latexImage, in: range, options: []) { value, attrRange, _ in
+            guard let image = value as? NSImage,
+                  ts.attribute(.latexIsBlock, at: attrRange.location, effectiveRange: nil) as? Bool == true,
+                  ts.attribute(.scrollableBlockNaturalWidth, at: attrRange.location, effectiveRange: nil) == nil,
+                  let geometry = MarkdownStyler.tableCellGeometry(for: image)
+            else { return }
+            let bounds = (ts.attribute(.latexBounds, at: attrRange.location, effectiveRange: nil) as? NSValue)?.rectValue
+                ?? CGRect(origin: .zero, size: image.size)
+            let offset = ts.attribute(.latexBlockOffsetY, at: attrRange.location, effectiveRange: nil) as? CGFloat
+            if let rect = blockImageDrawRect(attrRange: attrRange, imageBounds: bounds, blockOffsetY: offset, point: point) {
+                tables.append(RenderedTable(anchor: attrRange.location, rect: rect, geometry: geometry))
+            }
+        }
+        return tables
+    }
+
     /// The grip sits on the bottom-right corner; `ImageEmbedStyle.maxWidth` keeps
     /// room for it at the column's edge.
     private func drawResizeHandle(_ style: ImageResizeHandleStyle, around rect: CGRect) {
