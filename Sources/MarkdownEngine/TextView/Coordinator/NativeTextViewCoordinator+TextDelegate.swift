@@ -77,10 +77,12 @@ extension NativeTextViewCoordinator {
             pendingEditCount = 0
             pendingEditedRange = nil
             guard !tv.hasMarkedText() else { return }
-            if tv.string != lastSyncedText {
+            if bindingNeedsWrite(tv.string) {
                 let rawText = tv.string
                 let target = documentId
+                pendingBindingWrites += 1
                 DispatchQueue.main.async {
+                    self.pendingBindingWrites -= 1
                     guard self.bindingFollows(target) else { return }
                     self.lastSyncedText = rawText
                     self.text = rawText
@@ -191,9 +193,11 @@ extension NativeTextViewCoordinator {
                        "wiki incremental splice diverged from full rebuild")
             }
 #endif
-            if storageState.storage != self.lastSyncedText {
+            if bindingNeedsWrite(storageState.storage) {
                 let target = documentId
+                pendingBindingWrites += 1
                 DispatchQueue.main.async {
+                    self.pendingBindingWrites -= 1
                     guard self.bindingFollows(target) else { return }
                     self.lastSyncedText = storageState.storage
                     self.text = storageState.storage

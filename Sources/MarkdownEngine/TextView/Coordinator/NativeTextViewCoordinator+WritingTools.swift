@@ -52,7 +52,9 @@ extension NativeTextViewCoordinator {
         // Don't pre-set `lastSyncedText` — leaving it stale lets updateNSView do its
         // normal rebuild (restyle + re-measure) so the accepted WT result stays visible.
         let target = documentId
+        pendingBindingWrites += 1
         DispatchQueue.main.async { [self] in
+            pendingBindingWrites -= 1
             guard bindingFollows(target) else { return }
             text = storage
         }
@@ -83,9 +85,11 @@ extension NativeTextViewCoordinator {
         wikiLinkMetadata = storageState.metadata
         lastComputedStorage = storageState.storage
         let storage = storageState.storage
-        guard storage != lastSyncedText else { return }
+        guard bindingNeedsWrite(storage) else { return }
         let target = documentId
+        pendingBindingWrites += 1
         DispatchQueue.main.async { [self] in
+            pendingBindingWrites -= 1
             guard bindingFollows(target) else { return }
             lastSyncedText = storage
             text = storage

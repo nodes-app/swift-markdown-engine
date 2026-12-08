@@ -177,6 +177,17 @@ public final class NativeTextViewCoordinator: NSObject, NSTextViewDelegate {
     /// the `didEnsureLayoutForCurrentDocument` suppression pattern.
     var isRebuildingDocument = false
     var lastSyncedText: String
+    /// Binding writes queued and not yet run. Each moves `lastSyncedText` only
+    /// when it runs, so until then that is not what the binding will hold.
+    var pendingBindingWrites = 0
+
+    /// Whether `text`, the document after a change, must be written to the
+    /// binding. Comparing with the last text written is not enough while a write
+    /// is queued: a key and its Backspace or undo, both handled before that
+    /// write ran, compared equal and left the binding holding the deleted key.
+    func bindingNeedsWrite(_ text: String) -> Bool {
+        text != lastSyncedText || pendingBindingWrites > 0
+    }
     var isProgrammaticEdit: Bool = false
     var isWritingToolsActive: Bool = false
     weak var wtChildWindow: NSWindow?
