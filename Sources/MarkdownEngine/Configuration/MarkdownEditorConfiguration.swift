@@ -95,6 +95,19 @@ public struct MarkdownEditorConfiguration: Sendable {
     public var directives: [any MarkdownDirective]
     /// Marker configuration for ``directives`` (default `@`).
     public var directiveSettings: DirectiveRegistrySettings
+    /// Wiki links: `[[Name|id]]` shown as `[[Name]]`, and the `[[` input collapse.
+    /// On by default. Off, the text shown is the text saved, byte for byte, and
+    /// typing `[[` gets no wiki-specific handling (ordinary bracket pairing,
+    /// ``ListStyle/autoClosePairsEnabled``, still applies). `[[x]]` is still drawn
+    /// as a link. Read when the editor is built; changing it later is not
+    /// supported.
+    public var wikiLinksEnabled: Bool
+    /// Switching `rawSourceMode` restyles the text in place: the document's undo
+    /// stack, the selection and the line at the top of the view survive the
+    /// switch. Off by default: a switch rebuilds the document and drops its undo
+    /// stack. Acts only with ``wikiLinksEnabled`` off, where both modes show the
+    /// same characters. Read when the editor is built.
+    public var modeSwitchKeepsPlace: Bool
 
     public init(
         theme: MarkdownEditorTheme = .default,
@@ -125,7 +138,9 @@ public struct MarkdownEditorConfiguration: Sendable {
         extensions: [any MarkdownExtension] = [],
         cursorFollowsSpanInk: Bool = false,
         directives: [any MarkdownDirective] = [],
-        directiveSettings: DirectiveRegistrySettings = .default
+        directiveSettings: DirectiveRegistrySettings = .default,
+        wikiLinksEnabled: Bool = true,
+        modeSwitchKeepsPlace: Bool = false
     ) {
         self.theme = theme
         self.services = services
@@ -156,6 +171,8 @@ public struct MarkdownEditorConfiguration: Sendable {
         self.cursorFollowsSpanInk = cursorFollowsSpanInk
         self.directives = directives
         self.directiveSettings = directiveSettings
+        self.wikiLinksEnabled = wikiLinksEnabled
+        self.modeSwitchKeepsPlace = modeSwitchKeepsPlace
     }
 
     public static let `default` = MarkdownEditorConfiguration()

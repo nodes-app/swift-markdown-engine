@@ -313,7 +313,10 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         textView.isEditable = isEditable
         textView.isSelectable = true
         textView.isRichText = true
-        let initialState = WikiLinkService.makeDisplayState(from: text) { configuration.services.wikiLinks.name(forID: $0) }
+        // With wiki links off the stored text is shown as it is.
+        let initialState = configuration.wikiLinksEnabled
+            ? WikiLinkService.makeDisplayState(from: text) { configuration.services.wikiLinks.name(forID: $0) }
+            : (display: text, metadata: [:])
         textView.string = initialState.display
         textView.delegate = context.coordinator
         textView.isVerticallyResizable = true
@@ -556,7 +559,11 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         // changes display text ([[Name]] ↔ [[Name|UUID]]), so drop the doc's
         // undo stack — surviving actions would replay at stale ranges.
         let rawSourceModeChanged = context.coordinator.configuration.rawSourceMode != configuration.rawSourceMode
-        if rawSourceModeChanged {
+        // With `modeSwitchKeepsPlace` the switch restyles in place and the pass ends
+        // at the early return below: undo, selection and top line are kept.
+        if rawSourceModeChanged, context.coordinator.flipsInPlace(isNodeSwitch: isNodeSwitch) {
+            context.coordinator.flipModeInPlace(textView, in: nsView, toRaw: configuration.rawSourceMode)
+        } else if rawSourceModeChanged {
             context.coordinator.configuration.rawSourceMode = configuration.rawSourceMode
             textView.configuration.rawSourceMode = configuration.rawSourceMode
             textView.breakUndoCoalescing()

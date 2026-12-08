@@ -30,11 +30,14 @@ extension NativeTextViewCoordinator {
         // ink resolved for the old one instead of carrying it into this text.
         resolvedCaretColor = nil
         // Storage is raw Markdown; only wiki links transform on display.
-        // In raw source mode display IS storage — no transform, no metadata.
+        // In raw source mode, and with wiki links off, display IS storage — no
+        // transform, no metadata.
         let services = configuration.services
         let rawMode = configuration.rawSourceMode
         let displayText: String
-        if rawMode {
+        // Nothing an undo changed is left to restyle in a rebuilt text.
+        modeSwitch.undoneRange = nil
+        if rawMode || !configuration.wikiLinksEnabled {
             displayText = text
             wikiLinkMetadata = [:]
         } else {
@@ -493,7 +496,10 @@ extension NativeTextViewCoordinator {
 
         // Image embeds and node links share one path: insert DISPLAY form `![[Name]]` / `[[Name]]`
         // with the opaque suffix on the `.wikiLinkID` side-channel (displayFragmentAndID handles `!`).
-        let replacementInfo = WikiLinkService.displayFragmentAndID(from: request.storageFragment)
+        // With wiki links off the fragment is shown, and saved, as it is.
+        let replacementInfo: (display: String, id: String?) = configuration.wikiLinksEnabled
+            ? WikiLinkService.displayFragmentAndID(from: request.storageFragment)
+            : (request.storageFragment, nil)
         let replacementDisplay = replacementInfo.display
         let linkID = replacementInfo.id
 
@@ -523,10 +529,8 @@ extension NativeTextViewCoordinator {
         textView.undoManager?.setActionName(undoActionName)
         textView.breakUndoCoalescing()
 
-        let caretRange = WikiLinkService.caretRangeAfterReplacing(
-            displayRange: range,
-            with: request.storageFragment
-        )
+        let caretRange = NSRange(location: range.location + (replacementDisplay as NSString).length,
+                                 length: 0)
         let documentLength = (textView.string as NSString).length
         let clampedCaret = NSRange(location: min(max(caretRange.location, 0), documentLength), length: 0)
 

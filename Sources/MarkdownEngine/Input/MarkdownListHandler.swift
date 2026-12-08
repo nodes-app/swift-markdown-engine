@@ -151,7 +151,8 @@ struct MarkdownLists {
         if replacementString == "[" {
             let nsText = textView.string as NSString
             let insertionLocation = affectedCharRange.location
-            if insertionLocation > 0 {
+            // The `[[` collapse is wiki-link input; off with wiki links.
+            if insertionLocation > 0, activeConfig.wikiLinksEnabled {
                 let prevChar = nsText.substring(with: NSRange(location: insertionLocation - 1, length: 1))
                 if prevChar == "[" {
                     let hasAutoCloseBracket = insertionLocation < nsText.length

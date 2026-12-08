@@ -19,6 +19,8 @@ import SwiftUI
 /// Notifications, Restyling, TextDelegate, WritingTools).
 public final class NativeTextViewCoordinator: NSObject, NSTextViewDelegate {
     var documentId: String?
+    /// The in-place mode switch's state (`+ModeFlip.swift`).
+    let modeSwitch = ModeSwitchState()
     /// Remembered scroll offset (`bounds.origin.y`) per `documentId` — saved on
     /// switch-away, restored on switch-back. Dies with the coordinator, so an
     /// embedder that unmounts the editor supplies the two closures below instead.
