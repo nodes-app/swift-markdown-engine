@@ -37,6 +37,8 @@ extension NativeTextViewCoordinator {
         }
         let manager = UndoManager()
         undoManagers[key] = manager
+        // What undo puts back takes the current mode's look (`+ModeFlip.swift`).
+        observeUndoneEdits(in: view)
         return manager
     }
 
@@ -63,6 +65,9 @@ extension NativeTextViewCoordinator {
 
     public func textDidChange(_ notification: Notification) {
         guard let tv = notification.object as? NSTextView else { return }
+        // What an undo or redo changed. Taken before every early return, so it
+        // can never reach a later edit (`modeSwitchKeepsPlace`).
+        let undoneRange = takeUndoneRange()
         PerfTrace.checkpoint("didIn")
         let completedTextMutation = pendingEditCount == 1
             ? pendingTextMutation
@@ -77,6 +82,8 @@ extension NativeTextViewCoordinator {
             pendingEditCount = 0
             pendingEditedRange = nil
             guard !tv.hasMarkedText() else { return }
+            // Markdown mode shows base attributes only.
+            resetAttributesUndoPutBack(tv, undone: undoneRange)
             if tv.string != lastSyncedText {
                 let rawText = tv.string
                 let target = documentId
@@ -160,7 +167,18 @@ extension NativeTextViewCoordinator {
             parseGeneration &+= 1
         }
 
-        if !wtSession {
+        if !wtSession && !configuration.wikiLinksEnabled {
+            // Wiki links off: the text shown is the text saved.
+            lastComputedStorage = docString
+            if docString != lastSyncedText {
+                let target = documentId
+                DispatchQueue.main.async {
+                    guard self.bindingFollows(target) else { return }
+                    self.lastSyncedText = docString
+                    self.text = docString
+                }
+            }
+        } else if !wtSession {
             let storageState = PerfTrace.measure("wiki") {
                 WikiLinkService.updatedStorageState(
                     displayText: docString,
@@ -356,6 +374,8 @@ extension NativeTextViewCoordinator {
             }
         }
 
+        // An undo of an edit made in the other mode (`modeSwitchKeepsPlace`).
+        effectiveParagraphCandidates += undoneParagraphs(undoneRange, in: fullText)
         PerfTrace.measure("restyle") { restyleTextView(tv, paragraphCandidates: effectiveParagraphCandidates, tokens: tokens, classified: parsed.classified, blocks: parsed.blocks) }
         PerfTrace.measure("codeSel") { updateCodeBlockSelection(textView: tv, parsed: parsed) }
         if wtActive {

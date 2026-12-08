@@ -37,11 +37,7 @@ extension NativeTextViewCoordinator {
         // ⌘Z mid-session on 15.1–26: Apple's stale accept action corrupts the text and
         // leaves 0.1pt marker fonts behind; the post-undo snapshot is the true state.
         let sourceText = postUndo ?? textView.string
-        let storageState = WikiLinkService.makeStorageState(
-            from: sourceText,
-            existingMetadata: wikiLinkMetadata,
-            textStorage: textView.textStorage
-        )
+        let storageState = storageState(from: sourceText, textView: textView)
         wikiLinkMetadata = storageState.metadata
         let storage = storageState.storage
 
@@ -75,11 +71,7 @@ extension NativeTextViewCoordinator {
     /// The binding takes a final edit now, as stored text, rebuilt in full: the
     /// incremental wiki splice trusts a storage the held inline edits never updated.
     func syncBindingDuringWritingTools(_ textView: NSTextView) {
-        let storageState = WikiLinkService.makeStorageState(
-            from: textView.string,
-            existingMetadata: wikiLinkMetadata,
-            textStorage: textView.textStorage
-        )
+        let storageState = storageState(from: textView.string, textView: textView)
         wikiLinkMetadata = storageState.metadata
         lastComputedStorage = storageState.storage
         let storage = storageState.storage
@@ -248,5 +240,14 @@ extension NativeTextViewCoordinator {
         deferredNodeSwitchTimer?.invalidate()
         deferredNodeSwitchTimer = nil
         deferredNodeSwitch = nil
+    }
+
+    /// The stored form of `text`. With wiki links off, display and storage are
+    /// the same text, so nothing is transformed and no id can be lost.
+    func storageState(from text: String, textView: NSTextView)
+        -> (storage: String, metadata: [WikiLinkService.RangeKey: WikiLinkService.LinkMetadata]) {
+        guard configuration.wikiLinksEnabled else { return (text, [:]) }
+        return WikiLinkService.makeStorageState(from: text, existingMetadata: wikiLinkMetadata,
+                                                textStorage: textView.textStorage)
     }
 }

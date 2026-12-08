@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- `MarkdownEditorConfiguration.modeSwitchKeepsPlace` makes a `rawSourceMode` switch restyle the text in place, so ⌘Z, the selection and the line at the top of the view survive it. It needs the new `wikiLinksEnabled` set to `false` (the text shown is then the text saved, in both modes). Both default to the behaviour so far.
 - `ImageEmbedStyle.resizeHandle` (`ImageResizeHandleStyle`) puts a grip on the open image's bottom-right corner and a line round the image. Dragging it writes the width into the text as `![[Name|300]]`, live, in steps of `step` points and as one undo step ("Resize Image"). At the column's edge the width comes out again (an image narrower than the column gets the column's width instead), and a double-click takes it out. Off by default. With a handle the widest image stops short of the column by the grip's overhang (`diameter / 2 + lineWidth`), so the grip stays on the corner at full width: the text view clips at the column.
 
 ### Changed

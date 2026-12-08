@@ -140,8 +140,9 @@ extension NativeTextView {
     /// Raw source mode shows the stored text itself, ids included.
     @discardableResult
     func insertStorageMarkdown(_ storage: String, replacing range: NSRange, actionName: String) -> NSRange? {
-        let raw = configuration.rawSourceMode
-        let state = WikiLinkService.makeDisplayState(from: storage)
+        // With wiki links off the stored text is shown as it is.
+        let raw = configuration.rawSourceMode || !configuration.wikiLinksEnabled
+        let state = raw ? (display: storage, metadata: [:]) : WikiLinkService.makeDisplayState(from: storage)
         let text = raw ? storage : state.display
         let display = text as NSString
 
@@ -170,7 +171,7 @@ extension NativeTextView {
     func storageMarkdown(in range: NSRange) -> String {
         guard let ts = textStorage, range.length > 0, NSMaxRange(range) <= ts.length else { return "" }
         let piece = ts.attributedSubstring(from: range)
-        guard !configuration.rawSourceMode else { return piece.string }
+        guard !configuration.rawSourceMode, configuration.wikiLinksEnabled else { return piece.string }
         return WikiLinkService.makeStorageState(from: piece.string, existingMetadata: [:],
                                                 textStorage: NSTextStorage(attributedString: piece)).storage
     }
