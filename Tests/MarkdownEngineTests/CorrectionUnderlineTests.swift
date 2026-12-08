@@ -32,8 +32,8 @@ struct CorrectionUnderlineTests {
     @Test("A note switch drops the outgoing note's autocorrection underline")
     func switchDropsTheUnderline() throws {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -4000, y: -4000, width: 600, height: 400),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = OffscreenTestWindow(contentRect: NSRect(x: -4000, y: -4000, width: 600, height: 400),
+                                       styleMask: [.titled], backing: .buffered, defer: false)
         let textView = NativeTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
         textView.configuration = .default
         window.contentView = textView
