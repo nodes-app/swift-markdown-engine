@@ -163,7 +163,7 @@ struct TableWidthChangeRestyleTests {
             container.addSubview(textView)
             scrollView.documentView = container
 
-            let window = NSWindow(
+            let window = OffscreenTestWindow(
                 contentRect: frame,
                 styleMask: [.titled, .resizable],
                 backing: .buffered,

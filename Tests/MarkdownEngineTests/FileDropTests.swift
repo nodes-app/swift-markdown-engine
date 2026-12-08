@@ -175,8 +175,8 @@ struct FileDropTests {
     /// laid out in a window.
     private func blockStage() -> (NativeTextView, NSWindow, line: CGRect) {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 500, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = OffscreenTestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 500, height: 600),
+                                       styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let (tv, _) = textView("", action: .insert, markdown: "![[new]]")
         tv.frame = NSRect(x: 0, y: 0, width: 500, height: 600)
@@ -231,8 +231,8 @@ struct FileDropTests {
     @Test("while dragging, the insertion point follows the pointer with the text caret on the empty last line")
     func dragIndicatorFollowsThePointerNotTheSelection() {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 500, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = OffscreenTestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 500, height: 600),
+                                       styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let (tv, _) = textView("", action: .insert)
         tv.frame = NSRect(x: 0, y: 0, width: 500, height: 600)
@@ -288,8 +288,8 @@ struct FileDropTests {
     /// the marker lines 1 pt, as collapsed), "After line"; laid out in a window.
     private func formulaStage() -> (NativeTextView, NSWindow, block: NSRange) {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 500, height: 600),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = OffscreenTestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 500, height: 600),
+                                       styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let (tv, _) = textView("", action: .insert, markdown: "![[new]]")
         tv.frame = NSRect(x: 0, y: 0, width: 500, height: 600)
@@ -437,8 +437,8 @@ struct FileDropTests {
     @Test("an image dragged in as data, a browser's, is written to a file named after its address and dropped like one")
     func imageDataBecomesAFile() {
         _ = NSApplication.shared
-        let window = NSWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 200),
-                              styleMask: [.titled], backing: .buffered, defer: false)
+        let window = OffscreenTestWindow(contentRect: NSRect(x: -30000, y: -30000, width: 400, height: 200),
+                                       styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         let (tv, recorder) = textView("Hello", action: .insert)
         window.contentView = tv
