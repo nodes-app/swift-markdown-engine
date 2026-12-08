@@ -20,27 +20,43 @@ extension NativeTextView {
     }
 
     private func applySpellingPolicy(_ value: Int, range charRange: NSRange) {
-        let coordinator = delegate as? NativeTextViewCoordinator
-        if value != 0 {
-            if self.string.contains("`") {
-                let inCode = coordinator?.isInsideCode(range: charRange, in: self.string)
-                    ?? MarkdownDetection.isInsideCodeBlock(range: charRange, in: self.string, registry: self.configuration.extensionRegistry)
-                if inCode {
-                    return
-                }
-            }
-            if self.string.contains("$") {
-                let inLatex = coordinator?.isInsideLatex(location: charRange.location, in: self.string)
-                    ?? MarkdownDetection.isInsideLatex(location: charRange.location, in: self.string, registry: self.configuration.extensionRegistry)
-                if inLatex {
-                    return
-                }
-            }
-            let inSpellcheckSuppressedToken = coordinator?.isInsideSpellcheckSuppressedToken(range: charRange, in: self.string) ?? false
-            if inSpellcheckSuppressedToken {
-                return
-            }
+        guard value != 0, let storage = textStorage else {
+            super.setSpellingState(value, range: charRange)
+            return
         }
-        super.setSpellingState(value, range: charRange)
+
+        let validRange = NSIntersectionRange(charRange, NSRange(location: 0, length: storage.length))
+        guard validRange.length > 0 else { return }
+
+        // The styler stores zero on suppressed source. AppKit's proofreading marks
+        // are temporary rendering attributes and can span both hidden and visible text.
+        var visible: [NSRange] = []
+        storage.enumerateAttribute(.spellingState, in: validRange) { state, range, _ in
+            if state as? Int != 0 { visible.append(range) }
+        }
+        guard !visible.isEmpty else { return }
+
+        let text = string
+        let coordinator = delegate as? NativeTextViewCoordinator
+        let hasCode = text.contains("`")
+        let hasLatex = text.contains("$")
+
+        for range in visible {
+            if hasCode {
+                let inCode = coordinator?.isInsideCode(range: range, in: text)
+                    ?? MarkdownDetection.isInsideCodeBlock(range: range, in: text, registry: configuration.extensionRegistry)
+                if inCode { continue }
+            }
+
+            if hasLatex {
+                let inLatex = coordinator?.isInsideLatex(location: range.location, in: text)
+                    ?? MarkdownDetection.isInsideLatex(location: range.location, in: text, registry: configuration.extensionRegistry)
+                if inLatex { continue }
+            }
+
+            if coordinator?.isInsideSpellcheckSuppressedToken(range: range, in: text) == true { continue }
+
+            super.setSpellingState(value, range: range)
+        }
     }
 }
