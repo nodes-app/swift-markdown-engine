@@ -128,6 +128,14 @@ final class NativeTextView: NSTextView {
         set { super.selectedTextAttributes = newValue }
     }
 
+    // MARK: Input-method composition (`Input/CompositionGuard.swift`)
+    /// The input-method call the view is inside, if any.
+    var markedTextCall: MarkedTextCall?
+    /// The composition under way began at a block equation's or image embed's edge.
+    var compositionAtEdge = false
+    /// The undo manager whose registration is off while such letters are marked.
+    var compositionUndoOff: UndoManager?
+
     /// Whether the view held the keyboard when it last left a window.
     private var heldFocusOnRemoval = false
     /// Set when a parked editor is handed out again (`parkingKey`): the view
@@ -218,7 +226,15 @@ final class NativeTextView: NSTextView {
 
     // setMarkedText skips textDidChange, so restyle the marked paragraph to apply markdown attrs.
     override func setMarkedText(_ string: Any, selectedRange: NSRange, replacementRange: NSRange) {
+        // The delegate is asked from within `super` and must know which call it is.
+        let opens = !hasMarkedText()
+        if opens { compositionAtEdge = false }
+        let outer = markedTextCall   // `unmarkText` makes its own empty update
+        markedTextCall = outer ?? (opens ? .opening : .updating)
+        if compositionAtEdge { keepComposedLettersOutOfUndo() }
         super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        recordUndoAfterComposedLetters()
+        markedTextCall = outer
         guard hasMarkedText(),
               let coord = delegate as? NativeTextViewCoordinator else { return }
         let marked = markedRange()
