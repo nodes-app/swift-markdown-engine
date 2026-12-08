@@ -918,6 +918,12 @@ extension NativeTextViewCoordinator {
             suppressed: !textView.isEditable
         )
 
+        // An input method's text is not a keystroke: no helper may rewrite it.
+        if compositionSkipsTypingHelpers(textView, range: affectedCharRange,
+                                         replacement: replacementString, parsed: parsed) {
+            return true
+        }
+
         defer { PerfTrace.checkpoint("shouldOut") }
         return PerfTrace.measure("smartInput") {
             // Block LaTeX auto-wrap: insert newlines to keep $$ on its own line
