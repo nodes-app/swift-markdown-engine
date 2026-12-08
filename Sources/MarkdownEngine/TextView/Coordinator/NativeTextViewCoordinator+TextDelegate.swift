@@ -37,6 +37,7 @@ extension NativeTextViewCoordinator {
         }
         let manager = UndoManager()
         undoManagers[key] = manager
+        observeLabelUndo(manager)   // rule 1 after undo and redo
         return manager
     }
 
@@ -63,6 +64,7 @@ extension NativeTextViewCoordinator {
 
     public func textDidChange(_ notification: Notification) {
         guard let tv = notification.object as? NSTextView else { return }
+        defer { enforceLabelSelectionBackstop(tv) }   // label rule 1, every exit
         PerfTrace.checkpoint("didIn")
         let completedTextMutation = pendingEditCount == 1
             ? pendingTextMutation
@@ -379,6 +381,7 @@ extension NativeTextViewCoordinator {
 
     public func textViewDidChangeSelection(_ notification: Notification) {
         guard let tv = notification.object as? NSTextView else { return }
+        if (tv as? NativeTextView)?.labelMoveProbe == true { return }   // a label-rule probe
         // Raw mode: plain source — no reveal, snap-back, or inline previews.
         if configuration.rawSourceMode { return }
         if isWritingToolsActive, !writingToolsEditIsFinal(tv) { return }
@@ -917,6 +920,10 @@ extension NativeTextViewCoordinator {
             in: preNS,
             suppressed: !textView.isEditable
         )
+        // No edit changes part of a collapsed extension span.
+        if let verdict = labelEditVerdict(textView, range: affectedCharRange, replacement: replacementString) {
+            return verdict
+        }
 
         defer { PerfTrace.checkpoint("shouldOut") }
         return PerfTrace.measure("smartInput") {
@@ -956,6 +963,7 @@ extension NativeTextViewCoordinator {
     public func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
         // Raw mode: default key handling (no ⇧⇥ outdent, no preview routing).
         if configuration.rawSourceMode { return false }
+        if extendSelectionAroundLabel(textView, commandSelector) { return true }
         if commandSelector == #selector(NSResponder.insertBacktab(_:)) {
             return handleBacktab(textView)
         }

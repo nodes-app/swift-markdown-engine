@@ -40,6 +40,12 @@ extension NativeTextView {
             if inSpellcheckSuppressedToken {
                 return
             }
+            // No spelling mark touching a span whose extension sets
+            // `.spelling`, no grammar mark wholly inside one.
+            if let kept = coordinator?.extensionSpellingState(value, range: charRange, in: self.string), kept != value {
+                if kept != 0 { super.setSpellingState(kept, range: charRange) }
+                return
+            }
         }
         super.setSpellingState(value, range: charRange)
     }

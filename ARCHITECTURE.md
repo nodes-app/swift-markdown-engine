@@ -84,9 +84,19 @@ re-parses one block, not the whole document (≈ O(edit)).
 `==highlight==`), a fenced block form (`BlockSyntax`, e.g. `::: … :::`), or
 both — plus content attributes and an HTML wrapper for the clean-copy path.
 Registered via `MarkdownEditorConfiguration.extensions`; unregistered syntax
-stays literal text. Extensions never emit ranges — the parser derives all
-geometry — and every parse cache keys on the registry fingerprint, so the
-registered set can change at runtime.
+stays literal text. The parser derives all geometry, and every parse cache keys
+on the registry fingerprint, so the registered set can change at runtime.
+
+An inline span can also be shown as something else while the caret is away:
+`presentation(for:)` answers per span with the styled text (default), a drawn
+label, or nothing. The stored text stays: it collapses to zero width apart from
+one anchor character per label piece, and the layout fragment draws the label
+there. `contentRuns(for:)` styles parts of the stored text, and marker runs
+shrink with the delimiters. Label anchors and runs are offsets inside the span,
+and anything outside it is dropped. While a span's text is out of sight, two
+rules keep it whole (`NativeTextViewCoordinator+LabelGuard.swift`): no end of the
+selection rests strictly inside it, and no edit changes part of it. Both read a
+marker attribute the styler writes, so with no such span they do nothing.
 
 **Invariant:** built-in constructs always classify first; an extension can
 never take text away from core markdown.

@@ -11,11 +11,13 @@
 //  `MarkdownEditorConfiguration.extensions`.
 //
 //  Isolation contract: an extension supplies SYNTAX (the delimiters) and
-//  ATTRIBUTES (how the content looks). It never emits ranges — the parser
-//  derives content/marker ranges itself, so a buggy extension can restyle its
-//  own span at worst, never a neighbor. Marker mute/shrink, caret reveal,
-//  incremental restyle, and copy behavior are handled generically by the
-//  engine, identical for every extension.
+//  ATTRIBUTES (how the content looks). The parser derives content/marker ranges
+//  itself, so a buggy extension can restyle its own span at worst, never a
+//  neighbor. The only positions an extension gives are offsets inside its own
+//  inline span (label anchors, content runs); anything outside the span is
+//  dropped. Marker mute/shrink, caret reveal, incremental restyle, and copy
+//  behavior are handled generically by the engine, identical for every
+//  extension.
 //
 
 import AppKit
@@ -31,12 +33,13 @@ import Foundation
 /// * ``inline`` — a delimited span on a single line (`==text==`).
 /// * ``block`` — a fenced multi-line block (`:::` … `:::`).
 ///
-/// It supplies only SYNTAX (delimiters) and ATTRIBUTES (how its content
-/// looks). It never emits ranges — the parser derives all geometry — so a
-/// misbehaving extension can at worst restyle its own construct, never a
-/// neighbor. Marker mute/hide, caret reveal, incremental restyle, table
-/// cells, and rich copy are handled generically by the engine, identical
-/// for every extension.
+/// It supplies SYNTAX (delimiters) and ATTRIBUTES (how its content looks).
+/// The parser derives all geometry, so a misbehaving extension can at worst
+/// restyle its own construct, never a neighbor: the only positions it gives are
+/// offsets inside its own inline span (``presentation(for:)`` label anchors and
+/// ``contentRuns(for:)``), and anything outside the span is dropped. Marker
+/// mute/hide, caret reveal, incremental restyle, table cells, and rich copy are
+/// handled generically by the engine, identical for every extension.
 public protocol MarkdownExtension: Sendable {
     /// Stable identifier, unique per extension (e.g. `"highlight"`). Used for
     /// dispatch and cache keying — never shown to users.
@@ -48,6 +51,17 @@ public protocol MarkdownExtension: Sendable {
     /// Attributes applied to the construct's CONTENT range (between the
     /// markers/fences). Called during styling; must be cheap and synchronous.
     func contentAttributes(theme: MarkdownEditorTheme) -> [NSAttributedString.Key: Any]
+    /// How one inline span is shown while the caret is away from it: its styled
+    /// stored text, a drawn label, or nothing. Called during styling; must be
+    /// cheap and synchronous. Default `.styled`.
+    func presentation(for span: ExtensionSpanContext) -> ExtensionSpanPresentation
+    /// Content attributes for one inline span, applied while its stored text
+    /// shows. Default: `contentAttributes(theme:)`.
+    func contentAttributes(for span: ExtensionSpanContext) -> [NSAttributedString.Key: Any]
+    /// Engine passes this extension's inline spans are left out of. Default: none.
+    var exclusions: ExtensionExclusions { get }
+    /// Per-part attributes for one inline span's stored text. Default: none.
+    func contentRuns(for span: ExtensionSpanContext) -> [ExtensionContentRun]
     /// Wrap the rendered inner HTML for the clean-copy path
     /// (`childrenHTML` is already escaped / recursively rendered).
     func html(childrenHTML: String) -> String
@@ -137,6 +151,8 @@ struct ExtensionRegistry {
                     parts += ["i", framed(s.open), framed(s.close),
                               "\(s.parsesContent)", "\(s.requiresNonEmptyContent)",
                               "\(s.rejectsOpenerRun)", "\(s.rejectsCloserRun)"]
+                    // Only when set, so every existing fingerprint is unchanged.
+                    if s.closeMayRecurInContent { parts.append("r") }
                 }
                 if let b = ext.block {
                     parts += ["b", framed(b.fence)]

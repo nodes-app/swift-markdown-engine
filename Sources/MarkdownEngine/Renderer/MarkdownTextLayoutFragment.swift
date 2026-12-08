@@ -155,6 +155,11 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
         for fill in blockBackgroundFills(at: .zero) {
             bounds = bounds.union(fill.rect)
         }
+        // An extension label piece in a larger font than its line
+        // reaches above it; TextKit would clip it.
+        for placement in extensionLabelPlacements(at: .zero) {
+            bounds = bounds.union(placement.rect)
+        }
         return bounds
     }
 
@@ -178,6 +183,7 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
 
         // 3. Normal text
         drawText(at: point, in: context)
+        drawExtensionLabels(at: point, in: context)   // extension labels, colour resolved now
 
         // 4. Task checkboxes (on top of hidden [ ]/[x] markers)
         drawTaskCheckboxes(at: point, in: context)
@@ -197,7 +203,7 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
     // MARK: - Helpers
 
     /// NSRange in the document for this fragment's content.
-    private var fragmentNSRange: NSRange? {
+    var fragmentNSRange: NSRange? {   // internal for +ExtensionLabels
         guard let tcs = textLayoutManager?.textContentManager as? NSTextContentStorage else { return nil }
         let start = tcs.offset(from: tcs.documentRange.location, to: rangeInElement.location)
         let end = tcs.offset(from: tcs.documentRange.location, to: rangeInElement.endLocation)
@@ -207,13 +213,14 @@ final class MarkdownTextLayoutFragment: NSTextLayoutFragment {
         return NSRange(location: start, length: end - start)
     }
 
-    private var textStorage: NSTextStorage? {
+    var textStorage: NSTextStorage? {   // internal for +ExtensionLabels
         (textLayoutManager?.textContentManager as? NSTextContentStorage)?.textStorage
     }
 
     /// Returns the drawing position for a character at `docIndex` (document-level NSRange location).
     /// `point` is the draw origin passed to `draw(at:in:)`.
-    private func drawPosition(forDocumentCharAt docIndex: Int, point: CGPoint) -> (x: CGFloat, baselineY: CGFloat, lineHeight: CGFloat)? {
+    /// Internal for `+ExtensionLabels`.
+    func drawPosition(forDocumentCharAt docIndex: Int, point: CGPoint) -> (x: CGFloat, baselineY: CGFloat, lineHeight: CGFloat)? {
         guard let fragRange = fragmentNSRange else { return nil }
         let localIndex = docIndex - fragRange.location
         guard localIndex >= 0 else { return nil }

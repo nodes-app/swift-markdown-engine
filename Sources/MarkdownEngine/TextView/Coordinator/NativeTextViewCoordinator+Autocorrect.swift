@@ -35,8 +35,10 @@ extension NativeTextViewCoordinator {
         }
         let inSpellcheckSuppressedToken: Bool
         if let allTokens = allTokens {
+            let excludedExtensions = extensionIDs(withExclusion: .autocorrect)
             inSpellcheckSuppressedToken = allTokens.contains { token in
-                (token.kind == .wikiLink || token.kind == .link || token.kind == .imageEmbed)
+                (token.kind == .wikiLink || token.kind == .link || token.kind == .imageEmbed
+                    || Self.isExtensionSpan(token, of: excludedExtensions))
                     && NSLocationInRange(caretLocation, token.range)
             }
         } else {
@@ -83,8 +85,10 @@ extension NativeTextViewCoordinator {
 
     func isInsideSpellcheckSuppressedToken(location: Int, in text: String) -> Bool {
         let parsed = parsedDocument(for: text)
+        let excludedExtensions = extensionIDs(withExclusion: .autocorrect)
         return parsed.tokens.contains { token in
-            guard token.kind == .wikiLink || token.kind == .link || token.kind == .imageEmbed || token.kind == .table else {
+            guard token.kind == .wikiLink || token.kind == .link || token.kind == .imageEmbed || token.kind == .table
+                    || Self.isExtensionSpan(token, of: excludedExtensions) else {
                 return false
             }
             return NSLocationInRange(location, token.range)

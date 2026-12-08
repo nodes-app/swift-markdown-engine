@@ -44,8 +44,14 @@ extension NativeTextView {
         linkClickDidFire = false
         linkClickDidNavigate = false
         let preClickSelection = selectedRange()
+        let labelTarget = labelClickTarget(at: convert(event.locationInWindow, from: nil))
         let downLoc = NSEvent.mouseLocation
+        labelTrackingClickCount = event.clickCount   // read by the label rules
+        labelTrackingPressSpan = labelPressSpan(at: convert(event.locationInWindow, from: nil),
+                                                clickCount: event.clickCount)
         super.mouseDown(with: event)   // modal tracking loop — returns after mouseUp
+        labelTrackingClickCount = 0
+        labelTrackingPressSpan = nil
         let travel = hypot(NSEvent.mouseLocation.x - downLoc.x, NSEvent.mouseLocation.y - downLoc.y)
 
         // AppKit intermittently drops clickedOnLink for a stationary single click
@@ -85,6 +91,9 @@ extension NativeTextView {
         if !linkClickDidFire, travel < 2 {
             moveCaretOutOfHiddenLinkSyntax(after: event, activeBefore: activeBefore)
         }
+        // A plain click on a drawn extension label opens that label.
+        finishLabelClick(target: labelTarget, travel: travel, modifiers: mods,
+                         clickCount: event.clickCount, linkNavigated: linkClickDidNavigate)
     }
 
     func performDragBoostTick() {

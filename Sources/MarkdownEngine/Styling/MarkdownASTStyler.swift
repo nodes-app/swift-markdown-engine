@@ -84,7 +84,9 @@ enum MarkdownASTStyler {
         let checkboxRanges = collectCheckboxRanges(in: blocks)
         let linkRanges = collectLinkRanges(in: blocks)
         styleAutoLinks(ctx: ctx, codeRanges: codeRanges, linkRanges: linkRanges, into: &attrs)
-        styleIncompleteLinkBrackets(ctx: ctx, codeRanges: codeRanges, checkboxRanges: checkboxRanges, into: &attrs)
+        // Collapsed extension spans and opted-out extensions skip the tint, as checkboxes do.
+        let tintSkips = checkboxRanges + extensionTintExclusions(in: blocks, ctx: ctx)
+        styleIncompleteLinkBrackets(ctx: ctx, codeRanges: codeRanges, checkboxRanges: tintSkips, into: &attrs)
         return attrs
     }
 
@@ -869,11 +871,12 @@ enum MarkdownASTStyler {
                     styleInlines(node.children, font: bodyFont, ctx: ctx, into: &attrs)
                     break
                 }
-                // Extension-contributed span: the extension supplies content
-                // ATTRIBUTES only; every range comes from the parser, so a
+                // Extension-contributed span: every range comes from the parser
+                // (the extension's own offsets are kept inside the span), so a
                 // misbehaving extension can restyle its own span at worst.
-                if let ext = ctx.extensionsByID[node.extensionID] {
-                    attrs.append((node.contentRange, ext.contentAttributes(theme: ctx.theme)))
+                if let ext = ctx.extensionsByID[node.extensionID],
+                   styleExtensionSpan(node: node, ext: ext, font: font, ctx: ctx, into: &attrs) {
+                    break   // collapsed to a label or nothing; styled whole
                 }
                 if ctx.isActive(node.range) {
                     for marker in node.markers { attrs.append((marker, [.foregroundColor: ctx.theme.mutedText])) }
@@ -982,8 +985,9 @@ enum MarkdownASTStyler {
                 if !active { shrink(markers, ctx: ctx, into: &attrs) }
                 shrinkInlineMarkers(children, ctx: ctx, forceReveal: active, into: &attrs)
             case .ext(let node):
+                if isCollapsedExtensionSpan(node, ctx: ctx) { continue }   // styled whole already
                 let active = forceReveal || ctx.isActive(node.range)
-                if !active { shrink(node.markers, ctx: ctx, into: &attrs) }
+                if !active { shrink(node.markers + extensionMarkerRuns(node, ctx: ctx), ctx: ctx, into: &attrs) }   // + marker runs
                 shrinkInlineMarkers(node.children, ctx: ctx, forceReveal: active, into: &attrs)
             case .link(let range, _, _, let markers, let children):
                 let active = forceReveal || ctx.isActive(range)

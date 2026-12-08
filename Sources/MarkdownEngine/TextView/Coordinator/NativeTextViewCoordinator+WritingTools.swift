@@ -132,7 +132,7 @@ extension NativeTextViewCoordinator {
     @available(macOS 15.0, *)
     public func textView(_ textView: NSTextView,
                          writingToolsIgnoredRangesInEnclosingRange enclosingRange: NSRange) -> [NSValue] {
-        parsedDocument(for: textView.string).tokens.compactMap { token in
+        let ranges: [NSValue] = parsedDocument(for: textView.string).tokens.compactMap { token in
             switch token.kind {
             case .codeBlock, .inlineCode, .inlineLatex, .blockLatex, .link, .wikiLink, .imageEmbed, .imageLink, .table:
                 let range = NSIntersectionRange(token.range, enclosingRange)
@@ -141,6 +141,8 @@ extension NativeTextViewCoordinator {
                 return nil
             }
         }
+        // Collapsed extension spans, and spans of extensions that set `.writingTools`.
+        return ranges + extensionWritingToolsIgnoredRanges(textView, in: enclosingRange, after: ranges)
     }
 
     // MARK: - Child window (Done/Original panel) position fix
