@@ -72,6 +72,11 @@ configuration.services = services
 
 - ``NativeTextViewWrapper``
 
+### Editor Handle
+
+- ``EditorHandle``
+- ``EditorHeading``
+
 ### Configuration
 
 - ``MarkdownEditorConfiguration``

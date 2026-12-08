@@ -33,6 +33,11 @@ final class DocumentParseState {
     private var fingerprint = ""
 #if DEBUG
     private var verifyCounter: UInt = 0
+    /// How the parses went, so a test can show that a keystroke does not
+    /// re-parse the whole document.
+    private(set) var debugSplicedBuffers = 0
+    private(set) var debugFullBlockParses = 0
+    private(set) var debugFullTokenPasses = 0
 #endif
 
     /// The block list matching the most recent `tokens(for:edit:)` call —
@@ -70,6 +75,9 @@ final class DocumentParseState {
         //    passes every sanity check, extracted O(doc) otherwise.
         var newChars: [unichar]
         var diff: BufferDiff?
+#if DEBUG
+        var diffWasSpliced = false
+#endif
         if wasValid, let edit,
            edit.delta != Int.min,
            edit.editedRange.location != NSNotFound,
@@ -86,6 +94,9 @@ final class DocumentParseState {
             newChars.replaceSubrange(changeStart..<changeEndOld, with: replacement)
             diff = BufferDiff(changeStart: changeStart, changeEndOld: changeEndOld,
                               changeEndNew: changeEndNew, delta: edit.delta)
+#if DEBUG
+            diffWasSpliced = true
+#endif
 #if DEBUG
             // Sampled safety net: the spliced buffer must equal the storage.
             // Opt-in (MD_PERF_VERIFY=1) — the fresh O(doc) extraction spikes
@@ -140,6 +151,11 @@ final class DocumentParseState {
         }
 
         lock.lock()
+#if DEBUG
+        if diffWasSpliced { debugSplicedBuffers += 1 }
+        if newBlocks == nil { debugFullBlockParses += 1 }
+        if newTokens == nil { debugFullTokenPasses += 1 }
+#endif
         chars = newChars
         blocks = resolvedBlocks
         tokens = resolvedTokens

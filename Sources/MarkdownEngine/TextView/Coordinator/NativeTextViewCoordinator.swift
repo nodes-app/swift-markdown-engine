@@ -232,6 +232,11 @@ public final class NativeTextViewCoordinator: NSObject, NSTextViewDelegate {
     var wikiVerifyCounter: UInt = 0
 
     var pendingEditedRange: NSRange? = nil
+    /// The embedder's handle, when one is attached (`EditorHandle`).
+    weak var editorHandle: EditorHandle?
+    /// The places a handle's grouped edit changed, in post-edit
+    /// coordinates. Set before its storage edit, taken at the top of textDidChange.
+    var pendingGroupedEditRanges: [NSRange]?
     /// Exact pre-edit descriptor paired with `pendingEditedRange`. It is
     /// published only when one accepted proposal produces the change event.
     var pendingTextMutation: MarkdownTextMutation?

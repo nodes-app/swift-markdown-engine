@@ -17,12 +17,13 @@ extension NativeTextView {
     override func copy(_ sender: Any?) {
         let sel = selectedRange()
         guard sel.length > 0 else {
-            super.copy(sender)
+            // With a private pasteboard, nothing selected copies nothing.
+            if pasteboardOverride == nil { super.copy(sender) }
             return
         }
         let raw = (string as NSString).substring(with: sel)
         MarkdownPasteboardWriter.write(markdown: raw, storageMarkdown: storageMarkdown(in: sel),
-                                       to: .general, extensions: configuration.extensions,
+                                       to: activePasteboard, extensions: configuration.extensions,
                                        directives: configuration.directives,
                                        directiveSettings: configuration.directiveSettings)
     }
