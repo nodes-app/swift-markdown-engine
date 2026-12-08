@@ -85,6 +85,25 @@ final class NativeTextView: NSTextView {
     /// drop point with the caret's own indicator, so the caret workarounds, which place
     /// it by the SELECTION, stay out: they pinned the drop point to the selection's line.
     var isTrackingDrag = false
+    /// AppKit's still-selecting flag during `setSelectedRanges`, and a text (not
+    /// file) drag over the view; both read by the label rules.
+    var labelStillSelecting = false
+    var isTrackingTextDrop = false
+    /// Which end of the selection moves when it is extended (the label rules).
+    var labelSelectionHeadAtEnd = true
+    /// Set while the label rules let AppKit step a caret to see where it lands;
+    /// the engine's selection pass and the clamp stand aside meanwhile.
+    var labelMoveProbe = false
+    /// The click count of the mouse-down AppKit is tracking; 0 when none. The
+    /// label rules do not treat a double or triple click on a span whose stored
+    /// text shows (`.shrunkMarks`) as a drag. While it is not 0, a range set with
+    /// no drag in progress is the one AppKit sets as the gesture ends
+    /// (`ExtensionLabelRules.clampRelease`).
+    var labelTrackingClickCount = 0
+    /// The span drawn collapsed that the mouse-down AppKit is tracking landed
+    /// strictly inside (`labelPressSpan(at:clickCount:)`); nil when none. The
+    /// drag's fixed end is there (`ExtensionLabelRules.anchoredOutside`).
+    var labelTrackingPressSpan: NSRange?
 
     // MARK: Drag-select state
     var dragStartMouseScreenLoc: NSPoint?

@@ -266,6 +266,9 @@ public struct MarkdownEditorBus: Sendable {
     public var findQuery: Notification.Name?
     /// Posted by the engine in response to `findQuery` with `userInfo["count"] as? Int`
     /// (number of matches in the displayed text), so the host can show "x of y".
+    /// After a replace, `userInfo["skipped"] as? Int` is also present when some
+    /// matches were left unchanged because they cover only part of an extension
+    /// span shown as a label (`MarkdownExtension.presentation(for:)`).
     public var findResults: Notification.Name?
     /// Posted by the host UI to replace the current find match. Expected
     /// `userInfo["query"] as? String`, `userInfo["replacement"] as? String`,

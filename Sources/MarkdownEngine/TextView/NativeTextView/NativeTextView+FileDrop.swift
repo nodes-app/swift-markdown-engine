@@ -47,6 +47,7 @@ extension NativeTextView {
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         isTrackingDrag = true
+        isTrackingTextDrop = fileDropAction(for: sender) == nil   // label drop snap
         guard let drop = fileDropAction(for: sender) else { return super.draggingEntered(sender) }
         guard drop.action == .insert else { return operation(for: drop.action, sender) }
         let result = super.draggingEntered(sender)
@@ -56,6 +57,7 @@ extension NativeTextView {
 
     override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
         isTrackingDrag = true
+        isTrackingTextDrop = fileDropAction(for: sender) == nil   // label drop snap
         guard let drop = fileDropAction(for: sender) else { return super.draggingUpdated(sender) }
         guard drop.action == .insert else { return operation(for: drop.action, sender) }
         let result = super.draggingUpdated(sender)
@@ -64,11 +66,13 @@ extension NativeTextView {
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
+        isTrackingTextDrop = false
         stopTrackingDrag()
         super.draggingExited(sender)
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
+        isTrackingTextDrop = false
         stopTrackingDrag()
         super.draggingEnded(sender)
     }

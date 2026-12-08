@@ -41,6 +41,11 @@ public struct InlineSyntax: Sendable, Equatable {
     /// Reject when the character after `close` equals `close`'s last character.
     /// `~~` uses this (strict GFM-ish run handling); `==` does not. Default `false`.
     public var rejectsCloserRun: Bool
+    /// When true, a lone occurrence of `close`'s first character
+    /// inside the content no longer aborts the match: the scan goes on to the
+    /// first exact `close` on the line (`<!-- a - b -->`). A newline still
+    /// aborts. Default `false`, the rule above.
+    public var closeMayRecurInContent: Bool
 
     public init(
         open: String,
@@ -48,7 +53,8 @@ public struct InlineSyntax: Sendable, Equatable {
         parsesContent: Bool = true,
         requiresNonEmptyContent: Bool = true,
         rejectsOpenerRun: Bool = true,
-        rejectsCloserRun: Bool = false
+        rejectsCloserRun: Bool = false,
+        closeMayRecurInContent: Bool = false
     ) {
         self.open = open
         self.close = close
@@ -56,6 +62,7 @@ public struct InlineSyntax: Sendable, Equatable {
         self.requiresNonEmptyContent = requiresNonEmptyContent
         self.rejectsOpenerRun = rejectsOpenerRun
         self.rejectsCloserRun = rejectsCloserRun
+        self.closeMayRecurInContent = closeMayRecurInContent
     }
 }
 

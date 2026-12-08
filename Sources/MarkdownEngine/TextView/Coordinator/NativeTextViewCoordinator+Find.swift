@@ -70,9 +70,13 @@ extension NativeTextViewCoordinator {
         return ranges
     }
 
-    private func postFindResults(count: Int) {
+    private func postFindResults(count: Int, skipped: Int = 0) {
         if let resultsName = configuration.services.bus.findResults {
-            NotificationCenter.default.post(name: resultsName, object: nil, userInfo: ["count": count])
+            var userInfo: [String: Any] = ["count": count]
+            // Matches a Replace left because they change part of a
+            // collapsed label; the key is there only when some were left.
+            if skipped > 0 { userInfo["skipped"] = skipped }
+            NotificationCenter.default.post(name: resultsName, object: nil, userInfo: userInfo)
         }
     }
 
@@ -90,6 +94,14 @@ extension NativeTextViewCoordinator {
         let idx = min(max(requestedIndex, 0), matches.count - 1)
         let target = matches[idx]
         guard NSMaxRange(target) <= (tv.string as NSString).length else { return }
+        // A target inside a collapsed label is selected (opening it)
+        // first; one that still changes part of a collapsed span is skipped.
+        let label = prepareLabelReplace(target, in: tv)
+        guard label.proceed else {
+            renderFindMatches(matches, currentIndex: idx)
+            postFindResults(count: matches.count, skipped: 1)
+            return
+        }
 
         tv.breakUndoCoalescing()
         isProgrammaticEdit = true
@@ -97,6 +109,7 @@ extension NativeTextViewCoordinator {
         guard tv.shouldChangeText(in: target, replacementString: replacement) else { return }
         tv.textStorage?.replaceCharacters(in: target, with: replacement)
         tv.didChangeText()
+        if label.selected { tv.setSelectedRange(NSRange(location: target.location + (replacement as NSString).length, length: 0)) }
         tv.undoManager?.setActionName("Replace")
         tv.breakUndoCoalescing()
 
@@ -115,8 +128,17 @@ extension NativeTextViewCoordinator {
               let query = info["query"] as? String, !query.isEmpty,
               let replacement = info["replacement"] as? String else { return }
 
-        let matches = findMatches(of: query, in: tv.string as NSString)
-        guard !matches.isEmpty else { postFindResults(count: 0); return }
+        let found = findMatches(of: query, in: tv.string as NSString)
+        guard !found.isEmpty else { postFindResults(count: 0); return }
+        // Matches changing part of a collapsed label stay, and are
+        // counted and reported as skipped.
+        let matches = replaceableFindMatches(found, in: tv)
+        let skipped = found.count - matches.count
+        guard !matches.isEmpty else {
+            renderFindMatches(found, currentIndex: 0)
+            postFindResults(count: found.count, skipped: skipped)
+            return
+        }
 
         // Group as one undo; edit back-to-front so earlier ranges stay valid.
         let orderedRanges = matches.reversed().map { NSValue(range: $0) }
@@ -138,7 +160,7 @@ extension NativeTextViewCoordinator {
         // Usually zero remain; non-zero only if the replacement contains the query.
         let remaining = findMatches(of: query, in: tv.string as NSString)
         renderFindMatches(remaining, currentIndex: 0)
-        postFindResults(count: remaining.count)
+        postFindResults(count: remaining.count, skipped: skipped)
     }
 
     /// Drop find's own backgrounds and restyle the paragraphs they sat in.

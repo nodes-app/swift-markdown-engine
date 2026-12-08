@@ -77,6 +77,14 @@ configuration.services = services
 - ``MarkdownEditorConfiguration``
 - ``MarkdownEditorTheme``
 
+### Extension Span Presentation
+
+- ``ExtensionSpanPresentation``
+- ``ExtensionLabelPiece``
+- ``ExtensionSpanContext``
+- ``ExtensionContentRun``
+- ``ExtensionExclusions``
+
 ### Service Protocols
 
 - ``WikiLinkResolver``
