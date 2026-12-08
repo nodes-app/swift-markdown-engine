@@ -15,11 +15,11 @@ extension NativeTextView {
 
     override func paste(_ sender: Any?) {
         guard isEditable else {
-            super.paste(sender)
+            if pasteboardOverride == nil { super.paste(sender) }
             return
         }
 
-        let pasteboard = NSPasteboard.general
+        let pasteboard = activePasteboard
 
         if let imageEmbed = onPasteImage?(pasteboard), !imageEmbed.isEmpty {
             insertBlockEmbed(imageEmbed)
@@ -187,7 +187,8 @@ extension NativeTextView {
         return nil
     }
 
-    private func sanitizePastedText(_ s: String) -> String {
+    // Internal for Paste and Match Style with a private pasteboard.
+    func sanitizePastedText(_ s: String) -> String {
         var out = s
         // Normalize pasted bullet glyphs (• ‣ ◦ ·) at line start to Markdown '- ' lists.
         if let bulletRegex = try? NSRegularExpression(pattern: #"^([ \t]*)[•‣◦·][ \t]+"#, options: [.anchorsMatchLines]) {
@@ -203,8 +204,9 @@ extension NativeTextView {
 
     override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
         if let undoState = validateUndoItem(item) { return undoState }
+        if let pasteState = validatePasteWithOverride(item) { return pasteState }
         if item.action == #selector(paste(_:)) {
-            let pasteboard = NSPasteboard.general
+            let pasteboard = activePasteboard
             if PasteboardImageReader.canPasteImage(from: pasteboard) { return true }
             if textFromPastedFileURL(pasteboard: pasteboard) != nil { return true }
         }

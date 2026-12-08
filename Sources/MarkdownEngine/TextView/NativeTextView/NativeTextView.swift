@@ -52,6 +52,12 @@ final class NativeTextView: NSTextView {
 
     // MARK: Editor wiring
     var onPasteImage: ((NSPasteboard) -> String?)?
+    /// The pasteboard cut/copy/paste use when an `EditorHandle` set
+    /// one; nil means the system pasteboard (`NativeTextView+Pasteboard`).
+    var pasteboardOverride: NSPasteboard?
+    /// Selection reads and writes AppKit tried on the system pasteboard while an
+    /// override was set, each refused (`NativeTextView+Pasteboard`). For tests.
+    var foreignPasteboardAccesses = 0
     /// Files dropped onto the text (`NativeTextView+FileDrop`). Only whether one is
     /// set changes the registered drag types.
     var fileDrop: EditorFileDrop? {

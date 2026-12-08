@@ -63,6 +63,9 @@ extension NativeTextViewCoordinator {
 
     public func textDidChange(_ notification: Notification) {
         guard let tv = notification.object as? NSTextView else { return }
+        // An EditorHandle's grouped edit names the places it changed. Taken
+        // before every early return, so it can never reach a later edit.
+        let groupedEditRanges = takeGroupedEditRanges(documentLength: tv.textStorage?.length ?? 0)
         PerfTrace.checkpoint("didIn")
         let completedTextMutation = pendingEditCount == 1
             ? pendingTextMutation
@@ -74,9 +77,17 @@ extension NativeTextViewCoordinator {
         (tv as? NativeTextView)?.refreshPlaceholderVisibility()
         // Raw mode: display IS storage — sync the binding, skip the restyle.
         if configuration.rawSourceMode {
+            let rawSingleTrackedEdit = pendingEditCount == 1
+            let rawEditedRange = pendingEditedRange
             pendingEditCount = 0
             pendingEditedRange = nil
             guard !tv.hasMarkedText() else { return }
+            // With an editor handle attached, keep the block list current.
+            if editorHandle != nil {
+                PerfTrace.measure("handle") {
+                    keepBlocksInRawMode(tv, singleTrackedEdit: rawSingleTrackedEdit, editedRange: rawEditedRange)
+                }
+            }
             if tv.string != lastSyncedText {
                 let rawText = tv.string
                 let target = documentId
@@ -90,6 +101,9 @@ extension NativeTextViewCoordinator {
                let scrollView = tv.enclosingScrollView {
                 bottomTextView.recalcOverscroll(for: scrollView, debugTag: "textDidChange")
                 (scrollView as? ClampedScrollView)?.clampToInsets()
+            }
+            if let editorHandle {
+                PerfTrace.measure("handle") { editorHandle.refreshVisibleRange() }
             }
             if let completedTextMutation, bindingFollows(documentId) {
                 onTextMutation?(completedTextMutation)
@@ -162,13 +176,15 @@ extension NativeTextViewCoordinator {
 
         if !wtSession {
             let storageState = PerfTrace.measure("wiki") {
-                WikiLinkService.updatedStorageState(
+                // The splice describes one contiguous edit; an EditorHandle's
+                // grouped edit is rebuilt in full instead.
+                (groupedEditRanges != nil ? nil : WikiLinkService.updatedStorageState(
                     displayText: docString,
                     editedRange: editedRange,
                     changeInLength: lengthDelta,
                     previousStorage: lastComputedStorage,
                     previousMetadata: wikiLinkMetadata
-                ) ?? WikiLinkService.makeStorageState(
+                )) ?? WikiLinkService.makeStorageState(
                     from: docString,
                     existingMetadata: wikiLinkMetadata,
                     textStorage: tv.textStorage
@@ -221,7 +237,10 @@ extension NativeTextViewCoordinator {
             if let wtRange = wtEditedFallback { return wtRange }
             return editedRange.location == NSNotFound ? safeSelRange : editedRange
         }()
-        let editedParagraphs = paragraphRanges(in: fullText, intersecting: safeEditedRange)
+        // An EditorHandle's grouped edit is scoped at each changed place, not
+        // over everything between the first and the last. One scope otherwise.
+        let editScopes: [NSRange] = (wtEditedFallback == nil ? groupedEditRanges : nil) ?? [safeEditedRange]
+        let editedParagraphs = editScopes.flatMap { paragraphRanges(in: fullText, intersecting: $0) }
         let paragraphCandidates: [NSRange] = [
             previousParagraph,
             paragraphRange,
@@ -266,7 +285,7 @@ extension NativeTextViewCoordinator {
         // shouldChangeTextIn, catches a deleted fence) and the post-edit
         // window (catches a typed/pasted one). No-op with no block extensions.
         let extFenceStructureChanged = pendingExtFenceTouched
-            || editWindowTouchesExtensionFence(in: fullText, around: safeEditedRange)
+            || editScopes.contains { editWindowTouchesExtensionFence(in: fullText, around: $0) }
         pendingExtFenceTouched = false
         if codeBlockStructureChanged || extFenceStructureChanged {
             effectiveParagraphCandidates = [NSRange(location: 0, length: fullText.length)]
@@ -280,10 +299,12 @@ extension NativeTextViewCoordinator {
             var out: [NSRange] = []
             // Binary-searched slices — the old loops walked each array from
             // the document head to the edit on every keystroke.
-            for group in [parsed.classified.inlineLatex, parsed.classified.blockLatex, parsed.classified.imageEmbed] {
-                for (_, token) in MarkdownStyler.scopedSlice(group, lo: safeEditedRange.location, hi: NSMaxRange(safeEditedRange))
-                where NSIntersectionRange(token.range, safeEditedRange).length > 0 {
-                    out.append(fullText.paragraphRange(for: token.range))
+            for scope in editScopes {
+                for group in [parsed.classified.inlineLatex, parsed.classified.blockLatex, parsed.classified.imageEmbed] {
+                    for (_, token) in MarkdownStyler.scopedSlice(group, lo: scope.location, hi: NSMaxRange(scope))
+                    where NSIntersectionRange(token.range, scope).length > 0 {
+                        out.append(fullText.paragraphRange(for: token.range))
+                    }
                 }
             }
             return out
@@ -296,9 +317,11 @@ extension NativeTextViewCoordinator {
         // that anchor away and the table goes blank until a full restyle.
         // Location-sorted classified tables, binary-searched to the edit.
         var editedTableParagraphs: [NSRange] = []
-        for (_, token) in MarkdownStyler.scopedSlice(parsed.classified.table, lo: safeEditedRange.location, hi: NSMaxRange(safeEditedRange))
-        where NSIntersectionRange(token.range, safeEditedRange).length > 0 {
-            editedTableParagraphs.append(fullText.paragraphRange(for: token.range))
+        for scope in editScopes {
+            for (_, token) in MarkdownStyler.scopedSlice(parsed.classified.table, lo: scope.location, hi: NSMaxRange(scope))
+            where NSIntersectionRange(token.range, scope).length > 0 {
+                editedTableParagraphs.append(fullText.paragraphRange(for: token.range))
+            }
         }
         effectiveParagraphCandidates.append(contentsOf: editedTableParagraphs)
         effectiveParagraphCandidates.append(contentsOf: tokenRestyleParagraphs(
@@ -325,34 +348,36 @@ extension NativeTextViewCoordinator {
             let hasOrderedItem: (NSRange) -> Bool = { range in
                 MarkdownStyler.orderedListRegex.firstMatch(in: docString, options: [], range: range) != nil
             }
-            if let start = editBlocks.firstIndex(where: { b in
-                b.kind == .list
-                    && (NSIntersectionRange(b.range, safeEditedRange).length > 0
-                        || NSIntersectionRange(b.range, paragraphRange).length > 0
-                        || NSIntersectionRange(b.range, previousParagraph).length > 0
-                        || NSIntersectionRange(b.range, nextParagraph).length > 0)
-                    && hasOrderedItem(b.range)
-            }) {
-                var runEnd = NSMaxRange(editBlocks[start].range)
-                var j = start
-                walk: while j < editBlocks.count {
-                    let next = editBlocks[j]
-                    switch next.kind {
-                    case .list:
-                        guard hasOrderedItem(next.range) else { break walk }   // a bullet block ends the run
-                        runEnd = NSMaxRange(next.range)
-                        j += 1
-                    case .blank: j += 1
-                    default:     break walk
+            for scope in editScopes {
+                if let start = editBlocks.firstIndex(where: { b in
+                    b.kind == .list
+                        && (NSIntersectionRange(b.range, scope).length > 0
+                            || NSIntersectionRange(b.range, paragraphRange).length > 0
+                            || NSIntersectionRange(b.range, previousParagraph).length > 0
+                            || NSIntersectionRange(b.range, nextParagraph).length > 0)
+                        && hasOrderedItem(b.range)
+                }) {
+                    var runEnd = NSMaxRange(editBlocks[start].range)
+                    var j = start
+                    walk: while j < editBlocks.count {
+                        let next = editBlocks[j]
+                        switch next.kind {
+                        case .list:
+                            guard hasOrderedItem(next.range) else { break walk }   // a bullet block ends the run
+                            runEnd = NSMaxRange(next.range)
+                            j += 1
+                        case .blank: j += 1
+                        default:     break walk
+                        }
                     }
+                    // ONE range for the whole run, not one per block: a loose list is
+                    // one block PER ITEM and the styler matches every block against
+                    // every scoped range, so n ranges made a single Return quadratic
+                    // (944 ms at 800 items, Debug; 67 ms merged).
+                    effectiveParagraphCandidates.append(
+                        NSRange(location: editBlocks[start].range.location,
+                                length: runEnd - editBlocks[start].range.location))
                 }
-                // ONE range for the whole run, not one per block: a loose list is
-                // one block PER ITEM and the styler matches every block against
-                // every scoped range, so n ranges made a single Return quadratic
-                // (944 ms at 800 items, Debug; 67 ms merged).
-                effectiveParagraphCandidates.append(
-                    NSRange(location: editBlocks[start].range.location,
-                            length: runEnd - editBlocks[start].range.location))
             }
         }
 
@@ -371,6 +396,13 @@ extension NativeTextViewCoordinator {
             }
         }
         previousActiveTokenIndices = activeTokenIndices
+        // An editor handle's heading list and visible range, in this same turn.
+        if let editorHandle {
+            PerfTrace.measure("handle") {
+                editorHandle.blocksDidChange(parsed.blocks, text: fullText)
+                editorHandle.refreshVisibleRange()
+            }
+        }
         if let completedTextMutation, bindingFollows(documentId) {
             onTextMutation?(completedTextMutation)
         }
@@ -379,6 +411,8 @@ extension NativeTextViewCoordinator {
 
     public func textViewDidChangeSelection(_ notification: Notification) {
         guard let tv = notification.object as? NSTextView else { return }
+        // An editor handle's selection report, in both modes.
+        editorHandle?.selectionDidChange(tv.selectedRange())
         // Raw mode: plain source — no reveal, snap-back, or inline previews.
         if configuration.rawSourceMode { return }
         if isWritingToolsActive, !writingToolsEditIsFinal(tv) { return }

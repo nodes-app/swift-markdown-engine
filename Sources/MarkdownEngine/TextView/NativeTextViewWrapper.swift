@@ -167,6 +167,11 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
     /// Return `true` to show the arrow cursor instead of the I-beam.
     public var isCursorExcluded: ((CGPoint) -> Bool)?
 
+    /// A handle for reaching this editor from outside: text, selection,
+    /// scrolling, grouped replacement, undo manager, pasteboard, headings.
+    /// `nil` (the default) leaves the editor as it is without one.
+    public var handle: EditorHandle?
+
     public init(
         text: Binding<String>,
         isWikiLinkActive: Binding<Bool> = .constant(false),
@@ -197,7 +202,8 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         retainedScrollDocumentIds: Set<String>? = nil,
         onPersistScrollOffset: ((String, CGFloat) -> Void)? = nil,
         restoreScrollOffset: ((String) -> CGFloat?)? = nil,
-        isCursorExcluded: ((CGPoint) -> Bool)? = nil
+        isCursorExcluded: ((CGPoint) -> Bool)? = nil,
+        handle: EditorHandle? = nil
     ) {
         self._text = text
         self._isWikiLinkActive = isWikiLinkActive
@@ -229,6 +235,7 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         self.onPersistScrollOffset = onPersistScrollOffset
         self.restoreScrollOffset = restoreScrollOffset
         self.isCursorExcluded = isCursorExcluded
+        self.handle = handle
     }
 
     public func sizeThatFits(
@@ -375,6 +382,8 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         scrollView.reflectScrolledClipView(scrollView.contentView)
 
         context.coordinator.textView = textView
+        // The first update pass rebuilds, seeds the handle and reports.
+        handle?.attach(textView: textView, coordinator: context.coordinator, resync: false)
         context.coordinator.wikiLinkMetadata = initialState.metadata
         context.coordinator.onCaretRectChange = onCaretRectChange
         context.coordinator.onTextMutation = onTextMutation
@@ -402,6 +411,9 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
             forName: NSView.frameDidChangeNotification, object: scrollView.contentView, queue: nil
         ) { [weak scrollView, weak textView, weak coordinator = context.coordinator] _ in
             guard let scrollView, let textView, let coordinator else { return }
+            // A frame change fires during layout, before the text re-wraps; the
+            // handle's visible range is computed and reported next turn.
+            coordinator.editorHandle?.refreshVisibleRange(deferReport: true)
             textView.revealWideTablesNearViewport()
             // Refresh code-block overlays only on real viewport width changes, not on TextKit height-only echoes during typing.
             let newWidth = scrollView.contentView.bounds.width
@@ -445,6 +457,9 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
         ) { [weak scrollView, weak textView, weak coordinator = context.coordinator] _ in
             guard let scrollView, let textView, let coordinator else { return }
             textView.ensureVisibleLayout()
+            // A scroll can run inside a SwiftUI update or a layout pass; the
+            // handle's visible range is computed and reported on the next turn.
+            coordinator.editorHandle?.refreshVisibleRange(deferReport: true)
             if coordinator.isWritingToolsActive {
                 coordinator.fixWritingToolsChildWindowIfNeeded(textView: textView)
             }
@@ -460,6 +475,15 @@ public struct NativeTextViewWrapper: NSViewRepresentable {
     public func updateNSView(_ nsView: NSScrollView, context: Context) {
         guard let textView = nsView.nativeTextView else {
             return
+        }
+        // A new handle, or the same one after a parked editor came back,
+        // attaches here (before any early return below).
+        if let handle, context.coordinator.editorHandle !== handle || handle.textView !== textView {
+            handle.attach(textView: textView, coordinator: context.coordinator,
+                          resync: context.coordinator.didInitialFormatting)
+        } else if handle == nil, let dropped = context.coordinator.editorHandle {
+            dropped.detach()
+            textView.pasteboardOverride = nil
         }
         reconcileHeader(textView: textView, context: context)
 

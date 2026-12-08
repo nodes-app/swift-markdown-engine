@@ -66,6 +66,9 @@ extension NativeTextViewCoordinator {
         // the backtick census (a stale count from the previous document would
         // force a spurious full-document restyle on the first keystroke).
         parseState.invalidate()
+        // With an editor handle, the parse below must really refill the state:
+        // on a mode flip the text is unchanged and the cache would answer.
+        if editorHandle != nil { cachedParsedDocument = nil }
         pendingBacktickWindow = nil
         backtickCensusNeedsRescan = false
         previousBacktickCount = MarkdownDetection.tripleBacktickCount(in: nsDisplay)
@@ -94,6 +97,7 @@ extension NativeTextViewCoordinator {
 
         // Kept for the end-of-rebuild selection replay (see below); raw mode leaves it nil.
         var parsedForReplay: ParsedDocument?
+        var rawParsedForHandle: ParsedDocument?
         if rawMode {
             // Base attributes only — the source stays verbatim and unstyled.
             activeTokenIndices = []
@@ -102,6 +106,8 @@ extension NativeTextViewCoordinator {
             // with them.
             cachedCodeBlockTokens = []
             lastCodeSelKey = nil
+            // With an editor handle, raw mode keeps a block list too (headings).
+            if editorHandle != nil { rawParsedForHandle = parsedDocument(for: displayText) }
         } else {
             let parsed = parsedDocument(for: displayText)
             parsedForReplay = parsed
@@ -214,6 +220,13 @@ extension NativeTextViewCoordinator {
         // Reconcile wide-table overlays after layout settles.
         if let nativeTextView = textView as? NativeTextView {
             nativeTextView.updateWideTableOverlays()
+        }
+        // A rebuild runs inside a SwiftUI update, so the handle's reports go out
+        // on the next turn; its state is current now.
+        if let editorHandle, let parsed = parsedForReplay ?? rawParsedForHandle {
+            editorHandle.blocksDidChange(parsed.blocks, text: nsDisplay, deferReport: true)
+            editorHandle.selectionDidChange(textView.selectedRange(), deferReport: true, duringRebuild: true)
+            editorHandle.refreshVisibleRange(deferReport: true)
         }
     }
 

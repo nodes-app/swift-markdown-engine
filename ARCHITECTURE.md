@@ -13,6 +13,7 @@ Sources/
 │   ├── Styling/                             # MarkdownASTStyler (AST walk) + MarkdownStyler facade for NSImage passes
 │   ├── Renderer/                            # LayoutBridge, MarkdownTextLayoutFragment, EmbeddedImageCache
 │   ├── Input/                               # MarkdownInputHandler + MarkdownListHandler
+│   ├── Handle/                              # EditorHandle: an app's reach into one live editor
 │   ├── TextView/
 │   │   ├── NativeTextViewWrapper.swift      # SwiftUI entry point (NSViewRepresentable)
 │   │   ├── NativeTextViewContainer.swift    # the scroll view's documentView: header band + text column stacking
@@ -263,6 +264,15 @@ Application of `[StyledRange]` to text storage happens in
 `Coordinator/NativeTextViewCoordinator+Restyling.swift` →
 `rebuildTextStorageAndStyle()`, which tokenizes via `parseTokensViaAST` and
 calls `MarkdownStyler.styleAttributes()`.
+
+## [`Handle/`](Sources/MarkdownEngine/Handle): how does your app reach one editor?
+
+`EditorHandle` is passed to `NativeTextViewWrapper(handle:)` and works in rich
+text and in raw source mode: text and selection, scroll a range into place, the
+visible range, the heading list, a replacement at several places as one undo
+step, the undo manager, and the pasteboard cut/copy/paste use. Without a handle
+nothing here runs. The coordinator's side is
+`TextView/Coordinator/NativeTextViewCoordinator+EditorHandle.swift`.
 
 ## [`Configuration/`](Sources/MarkdownEngine/Configuration): the tunables
 
