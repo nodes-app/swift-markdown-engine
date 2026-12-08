@@ -475,6 +475,8 @@ extension MarkdownStyler {
         para.paragraphSpacing = max(para.paragraphSpacing, paragraphSpacing)
         para.lineBreakMode = .byClipping
 
+        attrs.append((paraRange, [.spellingState: 0]))
+
         let collapsedPara = NSMutableParagraphStyle()
         collapsedPara.maximumLineHeight = 1
         collapsedPara.paragraphSpacing = 0

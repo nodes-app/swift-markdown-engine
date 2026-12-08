@@ -199,6 +199,7 @@ enum MarkdownASTStyler {
         var tags: [NSAttributedString.Key: Any] = [
             .foregroundColor: NSColor.clear,
             .thematicBreak: true,
+            .spellingState: 0,
         ]
         let mark = ctx.config.thematicBreak.mark(forMarker: thematicBreakMarker(in: hr, ctx: ctx))
         if let mark {
@@ -493,7 +494,7 @@ enum MarkdownASTStyler {
             let syntax = NSRange(location: item.marker.location,
                                  length: item.contentRange.location - item.marker.location)
             if NSLocationInRange(ctx.caret, syntax) { return }
-            attrs.append((item.marker, [.bulletMarker: true, .foregroundColor: NSColor.clear]))
+            attrs.append((item.marker, [.bulletMarker: true, .foregroundColor: NSColor.clear, .spellingState: 0]))
         } else if orderedOverlayActive, let displayNumber {
             // Hide the ENTIRE source marker (digits + dot) as one unit and paint
             // the whole display marker "N." over it, so the dot travels with the
@@ -518,6 +519,7 @@ enum MarkdownASTStyler {
                 .size(withAttributes: [.font: ctx.baseFont]).width
             var markerAttrs: [NSAttributedString.Key: Any] = [
                 .orderedMarker: "\(displayNumber)\(orderedPunct)",
+                .spellingState: 0,
                 .foregroundColor: NSColor.clear,
                 .font: ctx.inlineMarkerFont,
             ]
@@ -532,6 +534,8 @@ enum MarkdownASTStyler {
     /// hang the drawn box on the `[ ]` range, strike a checked item through.
     private static func styleTaskMarker(_ item: ListItem, box: NSRange, ctx: Ctx,
                                         into attrs: inout [StyledRange]) {
+        let markerRange = NSRange(location: item.marker.location, length: item.contentRange.location - item.marker.location)
+        attrs.append((markerRange, [.spellingState: 0]))
         let spacer = NSRange(location: NSMaxRange(item.marker), length: box.location - NSMaxRange(item.marker))
         // `- ` keeps full advance (the box's slot, like the bullet `•`);
         // `[ ]` + trailing space collapse to the hidden-marker font so the
@@ -728,7 +732,7 @@ enum MarkdownASTStyler {
         }
         let markerAttrs: [NSAttributedString.Key: Any] = ctx.isActive(node.range)
             ? [.foregroundColor: ctx.theme.mutedText]
-            : [.foregroundColor: NSColor.clear]
+            : [.foregroundColor: NSColor.clear, .spellingState: 0]
         attrs.append((node.openFence, markerAttrs))
         if let close = node.closeFence { attrs.append((close, markerAttrs)) }
         styleInlines(node.inlines, font: font, ctx: ctx, into: &attrs)
@@ -784,7 +788,7 @@ enum MarkdownASTStyler {
             if ctx.isActive(tokenRange) {
                 attrs.append((markerRange, [.foregroundColor: ctx.theme.mutedText]))
             } else {
-                attrs.append((markerRange, [.foregroundColor: NSColor.clear, .font: ctx.inlineMarkerFont]))
+                attrs.append((markerRange, [.foregroundColor: NSColor.clear, .font: ctx.inlineMarkerFont, .spellingState: 0]))
             }
             // Whole line, not just the first char, so each soft-wrapped visual line
             attrs.append((tokenRange, [.blockquoteLevel: level]))
@@ -1010,7 +1014,7 @@ enum MarkdownASTStyler {
 
     private static func shrink(_ markers: [NSRange], ctx: Ctx, into attrs: inout [StyledRange]) {
         for marker in markers {
-            attrs.append((marker, [.font: ctx.inlineMarkerFont, .kern: -ctx.inlineMarkerFont.pointSize]))
+            attrs.append((marker, [.font: ctx.inlineMarkerFont, .kern: -ctx.inlineMarkerFont.pointSize, .spellingState: 0]))
         }
     }
 
